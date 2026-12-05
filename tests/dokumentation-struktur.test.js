@@ -77,16 +77,21 @@ describe('dokumentation: målen, arkitekturbesluten och de öppna punkterna stä
     });
 });
 
-// CLAUDE.md är ingången för AI-assistenter: kort nog att läsas i sin helhet, och den pekar bara på det som finns.
-describe('dokumentation: CLAUDE.md är en kort ingång', () => {
+// AGENTS.md är ingången för AI-assistenter: kort nog att läsas i sin helhet, och den pekar bara på det som finns.
+describe('dokumentation: AGENTS.md är en kort ingång och CLAUDE.md pekar dit', () => {
+    const agentsMd = läs('AGENTS.md');
     const claudeMd = läs('CLAUDE.md');
-    it('CLAUDE.md är högst 60 rader', () => {
+    it('AGENTS.md är högst 60 rader', () => {
+        expect(agentsMd.trimEnd().split('\n').length).toBeLessThanOrEqual(60);
+    });
+    it('CLAUDE.md är en kort pekare till AGENTS.md', () => {
         expect(claudeMd.trimEnd().split('\n').length).toBeLessThanOrEqual(60);
+        expect(claudeMd).toContain('AGENTS.md');
     });
     // En sökväg inom backtick: något med snedstreck, eller ett filnamn med ändelse. Ignorerade mappar (privat/)
     // finns inte i en ny klon och prövas inte.
-    it('varje fil och mapp som CLAUDE.md pekar ut finns på disk', () => {
-        const kandidater = [...new Set([...claudeMd.matchAll(/`([\w.-]+\/[\w./-]*|[\w.-]+\.(?:js|mjs|json|md|html|css|txt|yml))`/g)]
+    it('varje fil och mapp som AGENTS.md pekar ut finns på disk', () => {
+        const kandidater = [...new Set([...agentsMd.matchAll(/`([\w.-]+\/[\w./-]*|[\w.-]+\.(?:js|mjs|json|md|html|css|txt|yml))`/g)]
             .map(m => m[1]))];
         expect(kandidater.length).toBeGreaterThan(0);
         let ignorerade = [];
@@ -95,7 +100,7 @@ describe('dokumentation: CLAUDE.md är en kort ingång', () => {
                 .split('\n').filter(Boolean);
         } catch { /* git check-ignore avslutar med 1 när ingen sökväg är ignorerad */ }
         const saknade = kandidater.filter(f => !ignorerade.includes(f) && !existsSync(join(root, f)));
-        expect(saknade, `CLAUDE.md pekar ut filer som inte finns: ${saknade.join(', ')}`).toEqual([]);
+        expect(saknade, `AGENTS.md pekar ut filer som inte finns: ${saknade.join(', ')}`).toEqual([]);
     });
 });
 
