@@ -172,4 +172,13 @@ describe('organisationsfil: flytta till en ny version', () => {
         if (!r.ok) throw new Error(r.fel);
         expect(r.html.replace(/<template id="inbakat-organisationspaket"[^>]*>[\s\S]*?<\/template>/, '')).toBe(nyHtml);
     });
+    it('okända extra fält i den gamla filens paket rensas bort vid flytt', () => {
+        const medExtra = JSON.stringify({ ...JSON.parse(giltigt), extraFalt: 'hemlig', organisation: { namn: 'Exempelregionen', hemligtFalt: 123 } });
+        const r = flyttaOrganisationsfil(baka(gammalUtan, medExtra), nyHtml, meta);
+        if (!r.ok) throw new Error(r.fel);
+        const flyttad = JSON.parse(lasUt(r.html).json);
+        expect('extraFalt' in flyttad).toBe(false);
+        expect('hemligtFalt' in flyttad.organisation).toBe(false);
+        expect(tolkaPaket(lasUt(r.html).json)).toEqual(tolkaPaket(giltigt));
+    });
 });

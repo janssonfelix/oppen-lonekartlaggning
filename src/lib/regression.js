@@ -187,8 +187,8 @@ export function gapPerBas(rader, basLista, { golv }) {
         if (!fit) { out.push({ bas: b, n: sub.length, kvN: kv.length, maN: ma.length, status: 'singular' }); return; }
         if (fit.utanSpridning) { out.push({ bas: b, n: sub.length, kvN: kv.length, maN: ma.length, status: 'ingen_spridning', gapPct: (Math.exp(fit.beta[1]) - 1) * 100 }); return; }
         const beta = fit.beta[1];
-        const se   = Math.sqrt(fit.vcovHC3[1][1]); // HC3 robust SE
-        const p    = pVardeTvasidigt(beta/se, fit.n, fit.k);
+        const se   = Math.sqrt(Math.max(0, fit.vcovHC3[1][1])); // HC3 robust SE
+        const p    = pVardeTvasidigt(se > 0 ? beta / se : NaN, fit.n, fit.k);
         const tq   = tKvantil(0.975, fit.n - fit.k);   // t-kvantil för 95 % KI (ADR-105)
         const ciLo = (Math.exp(beta - tq*se) - 1) * 100;
         const ciHi = (Math.exp(beta + tq*se) - 1) * 100;
@@ -259,7 +259,7 @@ export function justeradSkillnad(rader0, { medAlder = harAlderIRader(rader0) } =
         if (giltiga.length < X[0].length + OVER_KOEFFICIENTER) continue;
         const fit = anpassaOLS(X, y);
         if (!fit) continue;
-        const b = fit.beta[1], se = Math.sqrt(fit.vcovHC3[1][1]);
+        const b = fit.beta[1], se = Math.sqrt(Math.max(0, fit.vcovHC3[1][1]));
         const tq = tKvantil(0.975, fit.n - fit.k);
         // Utan spridning i residualen finns inget intervall (regressionsmodellen.md §7).
         const ki = d => (fit.utanSpridning ? null : (Math.exp(b + d * tq * se) - 1) * 100);
@@ -429,6 +429,7 @@ export const KVANTIL_MAX_VARV = 60;
  *   sista); `andring` är |Δβ| per koefficient i sista varvet.
  */
 export function kvantilregression(X, y, tau, maxVarv = KVANTIL_MAX_VARV, tolerans = 1e-5, start = null) {
+    if (!X || !X.length || !X[0]?.length) return null;
     const n = X.length, k = X[0].length;
     if (n < k + OVER_KOEFFICIENTER) return null;
     // Starta från OLS för snabb konvergens, eller från ett givet startvärde (bootstrappen startar i punktskattningen)
@@ -512,13 +513,13 @@ export function kvantilregression(X, y, tau, maxVarv = KVANTIL_MAX_VARV, toleran
  * kvinnor mot män (negativt när kvinnor ligger lägre): en log-komponent c blir (exp(−c) − 1) · 100, både för helheten
  * (`rawGapPct`, `explainedPct`, `unexplainedPct`) och per variabel (`componentsPct`). `andelForklarad` och
  * `andelOforklarad` är delarnas andel av den råa skillnaden i log-rummet, i procent och med tecken: de summerar till
- * 100, och när delarna verkar åt olika håll är den ena negativ.
+ * 100, och när delarna verkar åt olika håll är den ena negativ (null när |rawGapLog| < 1e-9).
  *
  * @param {any[]} rader - råradernas poster; filtreras här på lön, ålder och kön.
  * @param {{golv:number, modell?:any}} opts golv = statGolv(); modell = förklaringsmodellen.
  * @returns {null | {
  *   modell:{bas:boolean, alder:boolean, yrkesgrupp:boolean, skal:string},
- *   rawGapPct:number, explainedPct:number, unexplainedPct:number, andelForklarad:number, andelOforklarad:number,
+ *   rawGapPct:number, explainedPct:number, unexplainedPct:number, andelForklarad:number|null, andelOforklarad:number|null,
  *   components:{[k:string]:{q:number,u:number,i:number}}, componentsPct:{[k:string]:{q:number,u:number,i:number}},
  *   basRef:string|null, basIndikatorer:string[], gruppRef:string|null, gruppIndikatorer:string[],
  *   n:number, nKv:number, nMa:number,
@@ -608,8 +609,8 @@ export function blinderOaxaca(rader, { golv, modell = FORKLARINGSMODELL_STANDARD
         rawGapPct: pct(rawGapLog),
         explainedPct: pct(qSum),
         unexplainedPct: pct(uSum + iSum),
-        andelForklarad: qSum / rawGapLog * 100,
-        andelOforklarad: (uSum + iSum) / rawGapLog * 100,
+        andelForklarad: Math.abs(rawGapLog) < 1e-9 ? null : qSum / rawGapLog * 100,
+        andelOforklarad: Math.abs(rawGapLog) < 1e-9 ? null : (uSum + iSum) / rawGapLog * 100,
         components,
         componentsPct: Object.fromEntries(Object.entries(components).map(([k, c]) => [k, { q: pct(c.q), u: pct(c.u), i: pct(c.i) }])),
         // BAS-fälten när BAS-indikatorer används, gruppfälten när yrkesgrupp inom BAS används (null annars).
@@ -806,9 +807,9 @@ export function huvudregression(rader, { modell: modellIn = null, medAlder = har
 
     // Kön-koefficient (index 1) – HC3 robusta standardfel
     const betaKon  = chosen.beta[1];
-    const seKonR   = Math.sqrt(chosen.vcovHC3[1][1]);
-    const seKonC   = Math.sqrt(chosen.vcovClassic[1][1]);
-    const tStat    = betaKon / seKonR;
+    const seKonR   = Math.sqrt(Math.max(0, chosen.vcovHC3[1][1]));
+    const seKonC   = Math.sqrt(Math.max(0, chosen.vcovClassic[1][1]));
+    const tStat    = seKonR > 0 ? betaKon / seKonR : NaN;
     const pValue   = pVardeTvasidigt(tStat, chosen.n, chosen.k);
     const pct      = (Math.exp(betaKon) - 1) * 100;
     // Halvbredden för 95 % KI: t-fördelningens kvantil vid df = n − k (ADR-105)
@@ -823,9 +824,9 @@ export function huvudregression(rader, { modell: modellIn = null, medAlder = har
     /** @type {number|null} */ let ageP = null;
     if (skattad.alder) {
         const betaAge   = chosen.beta[2];
-        const seAge     = Math.sqrt(chosen.vcovHC3[2][2]);
+        const seAge     = Math.sqrt(Math.max(0, chosen.vcovHC3[2][2]));
         ageEffect = (Math.exp(betaAge) - 1) * 100;
-        ageP      = pVardeTvasidigt(betaAge/seAge, chosen.n, chosen.k);
+        ageP      = pVardeTvasidigt(seAge > 0 ? betaAge / seAge : NaN, chosen.n, chosen.k);
     }
 
     // BAS-koefficienter: lönenivå per BAS-intervall i procent mot referensintervallet, när BAS-indikatorerna är med
@@ -837,13 +838,13 @@ export function huvudregression(rader, { modell: modellIn = null, medAlder = har
         basEffekter = basInd.map((b, j) => {
             const idx = forsta + j;
             const beta = chosen.beta[idx];
-            const se   = Math.sqrt(chosen.vcovHC3[idx][idx]);
+            const se   = Math.sqrt(Math.max(0, chosen.vcovHC3[idx][idx]));
             return {
                 bas: b,
                 pct: (Math.exp(beta) - 1) * 100,
                 low: (Math.exp(beta - tq*se) - 1) * 100,
                 high: (Math.exp(beta + tq*se) - 1) * 100,
-                p: pVardeTvasidigt(beta/se, chosen.n, chosen.k)
+                p: pVardeTvasidigt(se > 0 ? beta / se : NaN, chosen.n, chosen.k)
             };
         });
     }
@@ -867,7 +868,7 @@ export function huvudregression(rader, { modell: modellIn = null, medAlder = har
         const first = Number(seqOk[0].gapPct);
         const last  = Number(seqOk[seqOk.length - 1].gapPct);
         if (Math.abs(first) > 0.1) {
-            explainedShare = ((Math.abs(first) - Math.abs(last)) / Math.abs(first)) * 100;
+            explainedShare = ((first - last) / first) * 100;
         }
     }
 

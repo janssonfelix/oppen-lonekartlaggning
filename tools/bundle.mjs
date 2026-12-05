@@ -110,17 +110,16 @@ const htmlBefore = html.length;
 html = minifyHtml(html);
 console.log(`  * index.html               ${formatSize(htmlBefore)} -> ${formatSize(html.length)} (minify)`);
 
-// 3. CSP:n för stilar: ett <style>-element kräver sin kontrollsumma (style-src-elem), och stilattribut i markeringen
-// är förbjudna (style-src-attr 'none'). Verktyget har inga style="…" (ADR-30, ADR-43); uträknade mått sätts genom
-// CSSOM (el.style.x), som CSP:n inte rör. Ett injicerat <style> eller stilattribut stoppas alltså. Direktivet måste
-// skrivas ut, annars faller webbläsaren tillbaka på style-src 'unsafe-inline'. Summorna tas över de statiska
-// <style>-blocken innan skripten bäddas in. Inget bibliotek skapar egna stilmallar.
+// 3. CSP:n för stilar: både style-src och style-src-elem kräver kontrollsumma (inget 'unsafe-inline' i style-src),
+// och stilattribut i markeringen är förbjudna (style-src-attr 'none'). Verktyget har inga style="…" (ADR-30, ADR-43);
+// uträknade mått sätts genom CSSOM (el.style.x), som CSP:n inte rör. Ett injicerat <style> eller stilattribut stoppas
+// alltså. Summorna tas över de statiska <style>-blocken innan skripten bäddas in. Inget bibliotek skapar egna stilmallar.
 const styleHashes = [...new Set([...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]))]
     .map(getCspScriptHash);
 if (!html.includes("style-src 'unsafe-inline';")) throw new Error("Hittade inte style-src 'unsafe-inline' i CSP:n. Bygget avbryts.");
 html = html.replace("style-src 'unsafe-inline';",
-    `style-src 'unsafe-inline'; style-src-elem ${styleHashes.join(' ')}; style-src-attr 'none';`);
-console.log(`  + CSP style-src-elem: ${styleHashes.length} kontrollsummor; style-src-attr 'none'`);
+    `style-src ${styleHashes.join(' ')}; style-src-elem ${styleHashes.join(' ')}; style-src-attr 'none';`);
+console.log(`  + CSP style-src och style-src-elem: ${styleHashes.length} kontrollsummor; style-src-attr 'none'`);
 
 // 4. Biblioteken och dist/app.js bäddas in oförändrade.
 const scripts = ['vendor/papaparse.min.js', xlsxFile, 'vendor/d3.min.js', 'vendor/jszip.min.js', 'dist/app.js'];
@@ -129,7 +128,7 @@ for (const s of scripts) {
     const code = readText(s);
     if (s === 'dist/app.js') assertNoMojibake(code, 'dist/app.js');
     console.log(`  + ${s.padEnd(26)}${formatSize(code.length)}`);
-    const safe = code.replace(/<\/script>/gi, '<\\/script>');
+    const safe = code.replace(/<\/script(?=[\s>/])/gi, '<\\/script>');
     // CSP:n: kontrollsumman över exakt den text som bäddas in.
     scriptHashes.push(getCspScriptHash(safe));
     // index.html (i src/) pekar på ../vendor/… och ../dist/app.js.

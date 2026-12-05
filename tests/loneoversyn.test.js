@@ -106,6 +106,24 @@ describe('forecast: riktat — inom-grupp-metoder', () => {
         expect(a.perPerson[1].delta).toBe(0);
         expect(a.totals.riktadCost).toBeCloseTo(2000, 6);
     });
+    it('lowest och target ignorerar rader med lön <= 0 både för delta och för målnivå', () => {
+        const medNoll = [
+            { bas: 'A', aid: '1', kon: 'kvinna', lon: 0 },
+            { bas: 'A', aid: '1', kon: 'kvinna', lon: 30000 },
+            { bas: 'A', aid: '1', kon: 'man',    lon: 32000 },
+            { bas: 'A', aid: '1', kon: 'man',    lon: 34000 }
+        ];
+        const low = fordela(medNoll, { mode: 'pct', value: 0 }, [{ bas: 'A', aid: '1', mode: 'kr', value: 2000, dist: 'lowest' }]);
+        expect(low.perPerson[0].delta).toBe(0);
+        expect(low.perPerson[1].delta).toBeCloseTo(2000, 6);
+        expect(low.totals.riktadCost).toBeCloseTo(2000, 6);
+
+        // Median bland positiva löner (30000, 32000, 34000) är 32000; med 0 inräknad vore medianen 31000.
+        const tgtM = fordela(medNoll, { mode: 'pct', value: 0 }, [{ bas: 'A', aid: '1', mode: 'kr', value: 5000, dist: 'target', targetLevel: 'median' }]);
+        expect(tgtM.perPerson[0].delta).toBe(0);
+        expect(tgtM.perPerson[1].delta).toBeCloseTo(2000, 6);
+        expect(tgtM.totals.riktadCost).toBeCloseTo(2000, 6);
+    });
 });
 
 describe('forecast: råa gapet före/efter', () => {

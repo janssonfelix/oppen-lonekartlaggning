@@ -72,8 +72,11 @@ export function arKvinnodominerad(pct, definition = 'do', grans = KVINNO_TROSKEL
  */
 export function konsklass(pct, definition = 'do', grans = KVINNO_TROSKEL_STANDARD) {
     if (typeof pct !== 'number' || !isFinite(pct)) return '';
-    if (arKvinnodominerad(pct, definition, grans)) return 'kvinnodominerad';
-    if (arKvinnodominerad(100 - pct, definition, grans)) return 'mansdominerad';
+    const kvDom = arKvinnodominerad(pct, definition, grans);
+    const maDom = arKvinnodominerad(100 - pct, definition, grans);
+    if (kvDom && maDom) return 'blandad';
+    if (kvDom) return 'kvinnodominerad';
+    if (maDom) return 'mansdominerad';
     return 'blandad';
 }
 
@@ -197,14 +200,14 @@ function _medel(arr) {
 
 /**
  * Åldersjusterad skillnad för ett internt par: jämförelseyrkets lön standardiseras
- * till den kvinnodominerade gruppens åldersfördelning.
+ * till den kvinnodominerade gruppens åldersfördelning (den delmängd som har känd ålder).
  *
  * I jämförelseyrket skattas log(lön) = a + b·ålder (OLS). Kravet är minst `golv`
  * personer med ålder och minst 5 års åldersspridning — annars null. Lönen
- * prediceras sedan vid varje person i den kvinnodominerade gruppen med dennes
- * ålder; medianen av prediktionerna är den åldersjusterade jämförelsemedianen.
- * Skillnaden räknas i kronor och procent mot den kvinnodominerade gruppens
- * (råa) median, så att den är jämförbar med parets råa skillnad.
+ * prediceras sedan vid varje person i den kvinnodominerade gruppen med känd ålder;
+ * eftersom prediktionen är monoton i åldern motsvarar medianen av prediktionerna
+ * standardisering till den delmängdens medianålder. Skillnaden räknas i kronor och
+ * procent mot samma delmängds medianlön.
  *
  * @param {Array<{lon:number, alder?:number}>} kvRader - den kvinnodominerade gruppen
  * @param {Array<{lon:number, alder?:number}>} jmfRader - jämförelseyrket (individlöner)
@@ -226,12 +229,11 @@ export function aldersjusteradSkillnad(kvRader, jmfRader, { golv = ALDERS_GOLV_S
     for (const r of jmf) { const x = r.alder - mx, y = Math.log(r.lon); Sxx += x * x; Sxy += x * y; Sy += y; }
     if (!(Sxx > 1e-9)) return null;
     const b = Sxy / Sxx, a = Sy / n - b * mx;
-    const kvAlla = (kvRader || []).filter(r => r && r.lon > 0);
-    const kvMedAlder = kvAlla.filter(ok);
-    if (!kvAlla.length || !kvMedAlder.length) return null;
+    const kvMedAlder = (kvRader || []).filter(ok);
+    if (!kvMedAlder.length) return null;
     const pred = kvMedAlder.map(r => Math.exp(a + b * r.alder));
     const medianJusterad = _median(pred);
-    const kvMedian = _median(kvAlla.map(r => r.lon));
+    const kvMedian = _median(kvMedAlder.map(r => r.lon));
     if (!(medianJusterad > 0) || !(kvMedian > 0)) return null;
     const gapKr = medianJusterad - kvMedian;
     return { medianJusterad, gapKr, gapPct: gapKr * 100 / kvMedian, metod: 'alder' };
@@ -297,7 +299,7 @@ export function aggregeraOrgKvDom(data, kvinnoGrans = KVINNO_TROSKEL_STANDARD, K
         const klass = konsklass(kvinnoPct, definition, kvinnoGrans);
         const obj = {
             aid: g.aid, bas: g.bas, label: g.label,
-            n: g.n, nKv: g.nKv, kvinnoPct, klass,
+            n: g.n, nKv: g.nKv, nMa: g.n - g.nKv, kvinnoPct, klass,
             median: _median(g.lons), lons: g.lons.slice(), aldrar: g.aldrar.slice()
         };
         if (klass === 'kvinnodominerad') {

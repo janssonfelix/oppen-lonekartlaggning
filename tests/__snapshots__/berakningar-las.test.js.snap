@@ -6,7 +6,7 @@ exports[`beräkningar på demodatan (låsta tal) > [B3.1] regressionen (korOLSRe
   "adjR2": 0.9174595359,
   "ageEffect": 0.5443107266,
   "ageMean": 41.84230769,
-  "ageP": 0,
+  "ageP": 1.529239174e-28,
   "ansvarSteg": {
     "R2": 0.9195495295,
     "gapPct": -4.346809012,
@@ -19,28 +19,28 @@ exports[`beräkningar på demodatan (låsta tal) > [B3.1] regressionen (korOLSRe
       "bas": "B",
       "high": 18.36255621,
       "low": 12.10447466,
-      "p": 0,
+      "p": 7.368893556e-21,
       "pct": 15.19102475,
     },
     {
       "bas": "C",
       "high": 32.71072284,
       "low": 26.12091916,
-      "p": 0,
+      "p": 9.869336353e-54,
       "pct": 29.37387041,
     },
     {
       "bas": "D",
       "high": 51.87376894,
       "low": 44.0570342,
-      "p": 0,
+      "p": 6.200616e-83,
       "pct": 47.91377463,
     },
     {
       "bas": "E",
       "high": 68.26134294,
       "low": 58.83200192,
-      "p": 0,
+      "p": 3.540973216e-95,
       "pct": 63.47870181,
     },
   ],
@@ -93,7 +93,7 @@ exports[`beräkningar på demodatan (låsta tal) > [B3.1] regressionen (korOLSRe
   "nBas": 5,
   "nKvAnalysed": 138,
   "nMaAnalysed": 122,
-  "pValue": 3.244688962e-10,
+  "pValue": 3.244688529e-10,
   "perBas": [
     {
       "bas": "A",
@@ -131,7 +131,7 @@ exports[`beräkningar på demodatan (låsta tal) > [B3.1] regressionen (korOLSRe
       "medelKv": 37654.39344,
       "medelMa": 41048,
       "n": 105,
-      "pValue": 5.413991477e-10,
+      "pValue": 5.41399136e-10,
       "status": "ok",
     },
     {
@@ -257,7 +257,32 @@ exports[`beräkningar på demodatan (låsta tal) > [B3.1] regressionen (korOLSRe
 }
 `;
 
-exports[`beräkningar på demodatan (låsta tal) > extremvärdena (hittaExtremvarden) ger samma tal > hittaExtremvarden 1`] = `[]`;
+exports[`beräkningar på demodatan (låsta tal) > extremvärdena (hittaExtremvarden) ger samma tal > hittaExtremvarden 1`] = `
+[
+  {
+    "alder": 22,
+    "bas": "A",
+    "diffPct": -26.55661164,
+    "groupMedian": 29985,
+    "kon": "Kvinna",
+    "lon": 22022,
+    "radnr": 93,
+    "yrke": "402010 Förskollärare",
+    "z": -3.174661196,
+  },
+  {
+    "alder": 58,
+    "bas": "E",
+    "diffPct": 15.57161105,
+    "groupMedian": 50104,
+    "kon": "Man",
+    "lon": 57906,
+    "radnr": 107,
+    "yrke": "206017 Sjuksköterska",
+    "z": 3.113094184,
+  },
+]
+`;
 
 exports[`beräkningar på demodatan (låsta tal) > lönegapets KI per BAS-intervall (_laBootstrapGapKI) på två påhittade lönelistor ger samma tal > _laBootstrapGapKI 1`] = `
 {
@@ -342,7 +367,29 @@ exports[`extremvärden med en påhittad avvikare > hittaExtremvarden flaggar rad
     "lon": 192545,
     "radnr": 2,
     "yrke": "502010 Systemutvecklare",
-    "z": 9.230269372,
+    "z": 22.30277369,
+  },
+  {
+    "alder": 22,
+    "bas": "A",
+    "diffPct": -26.55661164,
+    "groupMedian": 29985,
+    "kon": "Kvinna",
+    "lon": 22022,
+    "radnr": 93,
+    "yrke": "402010 Förskollärare",
+    "z": -3.174661196,
+  },
+  {
+    "alder": 58,
+    "bas": "E",
+    "diffPct": 15.57161105,
+    "groupMedian": 50104,
+    "kon": "Man",
+    "lon": 57906,
+    "radnr": 107,
+    "yrke": "206017 Sjuksköterska",
+    "z": 3.113094184,
   },
 ]
 `;

@@ -723,6 +723,8 @@ function _rmAvsnittenUtanUrval() {
         if (stegUt.utelamnat) { regression.delar.push(stycke(stegUt.not, 'not')); regression.utelamnat.push('första steget i dekomponeringen (ett kön under tröskeln)'); }
         else if (stegUt.explainedShare !== null) regression.delar.push(stycke(stegUt.explainedShare < 0
             ? `Strukturellt förklarad andel: ingen. När de strukturella variablerna (${reg.fras}) räknas bort blir löneskillnaden större än den råa. Oförklarad rest: ${svPct(100 - stegUt.explainedShare, 0)} av den råa.`
+            : stegUt.explainedShare > 100
+            ? `Strukturellt förklarad andel: ${svPct(stegUt.explainedShare, 0)}. De strukturella variablerna (${reg.fras}) förklarar hela den råa löneskillnaden och vänder tecknet på den kvarstående skillnaden (${svPct(stegUt.explainedShare - 100, 0)} av den råa åt motsatt håll).`
             : `Strukturellt förklarad andel: ${svPct(stegUt.explainedShare, 0)} av den råa löneskillnaden förklaras av strukturella variabler (${reg.fras}). Oförklarad rest: ${svPct(100 - stegUt.explainedShare, 0)}.`));
         const perBas = vm.regression.perBas;
         if (perBas.length) regression.delar.push({ typ: 'rubrik', niva: 3, text: `Per ${T.niva.en} (separata regressioner)` },

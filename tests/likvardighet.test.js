@@ -758,6 +758,7 @@ describe('[B5.4] aldersjusteradSkillnad — jämförelseyrkets lön omräknad ti
         expect(Math.abs(intern.aldersJusterad.gapPct)).toBeLessThan(0.01);
         expect(intern.kvMedelAlder).toBeCloseTo(29.5, 5);
         expect(intern.maMedelAlder).toBeCloseTo(50.5, 5);
+        expect(intern.maNMa).toBe(12);
         expect(ext.aldersJusterad).toBeNull();
         expect(ext.maMedelAlder).toBeNull();
         expect(ext.kvMedelAlder).toBeCloseTo(29.5, 5);
@@ -791,6 +792,17 @@ describe('[B5.4] aldersjusteradSkillnad — jämförelseyrkets lön omräknad ti
         expect(pairs).toHaveLength(1);
         expect(Math.abs(pairs[0].aldersJusterad.gapPct)).toBeLessThan(0.01);
         expect(pairs[0].kvMedelAlder).toBeCloseTo(29.5, 5);
+        expect(pairs[0].maNMa).toBe(12);
+    });
+
+    it('när rader i den kvinnodominerade gruppen saknar ålder räknas kvMedian på samma delmängd med känd ålder', () => {
+        // Alla med känd ålder följer kurvan: justerad skillnad mot samma delmängd är ~0 trots rader utan ålder med avvikande lön.
+        const kv = [...yrke(unga), { lon: 10000, alder: 0 }, { lon: 10000, alder: 0 }, { lon: 10000, alder: 0 }];
+        const ma = yrke(aldre);
+        const j = aldersjusteradSkillnad(kv, ma, { golv: 10 });
+        expect(j).not.toBeNull();
+        expect(Math.abs(j.gapPct)).toBeLessThan(0.01);
+        expect(Math.abs(j.gapKr)).toBeLessThan(5);
     });
 
     it('rader utan ålder ger null på paret men paret finns kvar', () => {
@@ -833,6 +845,7 @@ describe('[B5.2] en definition av kvinnodominerat (ADR-60, §9.22)', () => {
         expect(konsklass(50)).toBe('blandad');
         expect(konsklass(60, 'do')).toBe('blandad');
         expect(konsklass(60, 'scb')).toBe('kvinnodominerad');
+        expect(konsklass(50, 'scb', 50)).toBe('blandad');
         expect(konsklass(null)).toBe('');
     });
 

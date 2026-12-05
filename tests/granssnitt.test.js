@@ -284,7 +284,7 @@ describe('ett statusordförråd och ett mått i nyckeltalen', () => {
         w.__ritaFlik('kon');
         // Samma modell med andra p-värden för samspelet och en annan förändring: bara prövningen avgör färgen.
         const ruta = (kvAgePVal, kvAge2PVal, gapDelta) => {
-            w.eval(`globalThis.__lcOrig = korLivscykelregression; korLivscykelregression = b => ({ ...__lcOrig(b), kvAgePVal: ${kvAgePVal}, kvAge2PVal: ${kvAge2PVal}, gapDelta: ${gapDelta} });`);
+            w.eval(`globalThis.__lcOrig = korLivscykelregression; korLivscykelregression = b => ({ ...__lcOrig(b), kvAgePVal: ${kvAgePVal}, kvAge2PVal: ${kvAge2PVal}, samspelPVal: ${Math.min(kvAgePVal, kvAge2PVal)}, gapDelta: ${gapDelta} });`);
             try { w.eval('ritaLivscykel()'); }
             finally { w.eval('korLivscykelregression = __lcOrig; delete globalThis.__lcOrig;'); }
             const box = [...w.document.querySelectorAll('#livscykel-content .stat-box')]

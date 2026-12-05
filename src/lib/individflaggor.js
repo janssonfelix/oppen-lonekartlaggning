@@ -48,6 +48,7 @@ function _grupp(g, grans) {
         } else {
             forvantad = _medianUtan(loner, r.lon); metod = 'median';
         }
+        if (!isFinite(forvantad) || !(forvantad > 0)) continue;
         // Gånger 100 före divisionen, som i resten av paketet: en lön exakt på gränsen hamnar på rätt sida (710 mot 1 000 ger −29).
         const avvikelsePct = (r.lon - forvantad) * 100 / forvantad;
         if (avvikelsePct <= -grans) {
@@ -68,10 +69,13 @@ export function flaggaIndivider(rader, { minGrupp = 10, grans = 10 } = {}) {
         if (!(r.lon > 0)) continue;
         const kon = konAv(r);
         if (kon !== 'Kvinna' && kon !== 'Man') continue;
+        const bas = String(r.bas ?? '').trim();
+        const aid = aidAvRad(r).trim();
+        if (!bas || !aid) continue;
         if (harAlder && !(r.alder > 0)) { utanAlder++; continue; }
         // Gruppen är AID-koden i BAS-intervallet (aidAvRad), inte texten i fältet: två stavningar av samma etikett
         // är samma kollegor. Posten bär personens egen text i `aid`.
-        const nyckel = `${aidAvRad(r)}\u0000${r.bas}`;
+        const nyckel = `${aid}\u0000${bas}`;
         if (!grupper.has(nyckel)) grupper.set(nyckel, []);
         grupper.get(nyckel).push(r);
     }

@@ -17,7 +17,7 @@
  */
 
 import { kvinnorOchMan } from './namn.js';
-import { anpassaOLS, pVardeTvasidigt, tKvantil } from './stat.js';
+import { anpassaOLS, invertera, pVardeTvasidigt, tKvantil } from './stat.js';
 import { statusNiva } from './status.js';
 import { STANDARDTERMER as T } from './termer.js';
 import { arKvinna, arMan } from './kon.js';
@@ -116,14 +116,9 @@ export function livscykelRegression(rader, { fixBas, golv }) {
     // Adj-R² och AIC för modelljämförelse
     const n = fit.n;
     const k = fit.k;
-    const adjR2 = 1 - (1 - fit.R2) * (n - 1) / (n - k);
+    const adjR2 = fit.adjR2;
     // AIC ≈ n*ln(RSS/n) + 2k (additiv konstant utelämnad — vi använder bara för relativ jämförelse)
-    // Medelvärdet räknas EN gång, utanför summeringen: inne i den blir det
-    // O(n²) — på 55 000 rader tre miljarder additioner, och process-trackern
-    // kör livscykelregressionen direkt efter uppladdning.
-    const yMedel = y.reduce((a, b) => a + b, 0) / n;
-    const rss = (1 - fit.R2) * y.reduce((s, v) => s + (v - yMedel) * (v - yMedel), 0);
-    const aic = n * Math.log(rss / n) + 2 * k;
+    const aic = n * Math.log(fit.rss / n) + 2 * k;
 
     // Tester på kön-relaterade koefficienter (huvudeffekt + interaktioner)
     const Z = tKvantil(0.975, fit.n - fit.k);   // t-kvantil för 95 % KI (ADR-105)
@@ -140,6 +135,22 @@ export function livscykelRegression(rader, { fixBas, golv }) {
     const kvAge2SE   = Math.sqrt(fit.vcovHC3[idxKvAge2][idxKvAge2]);
     const kvAge2T    = kvAge2SE > 0 ? fit.beta[idxKvAge2] / kvAge2SE : 0;
     const kvAge2PVal = pVardeTvasidigt(kvAge2T, fit.n, fit.k);
+
+    // Gemensamt robust Wald-test för samspelet kön × ålder (kön×ålder och kön×ålder²)
+    const vcovSamspel = [
+        [fit.vcovHC3[idxKvAge][idxKvAge], fit.vcovHC3[idxKvAge][idxKvAge2]],
+        [fit.vcovHC3[idxKvAge2][idxKvAge], fit.vcovHC3[idxKvAge2][idxKvAge2]]
+    ];
+    const invSamspel = invertera(vcovSamspel);
+    let samspelPVal;
+    if (invSamspel) {
+        const t0 = fit.beta[idxKvAge], t1 = fit.beta[idxKvAge2];
+        const W = Math.max(0, t0 * (invSamspel[0][0] * t0 + invSamspel[0][1] * t1) + t1 * (invSamspel[1][0] * t0 + invSamspel[1][1] * t1));
+        const df = n - k;
+        samspelPVal = df > 1e6 ? Math.exp(-W / 2) : Math.pow(df / (df + W), df / 2);
+    } else {
+        samspelPVal = Math.min(kvAgePVal, kvAge2PVal);
+    }
 
     // Prediktioner vid fixerad BAS, för varje kön över det egna könets åldrar
     // SE för prediktion: x' · vcovHC3 · x  → 95 % KI = exp(logLon ± Z · SE)
@@ -224,6 +235,7 @@ export function livscykelRegression(rader, { fixBas, golv }) {
         kvCoef, kvSE, kvPValue,
         kvAgeCoef: fit.beta[idxKvAge], kvAgePVal,
         kvAge2Coef: fit.beta[idxKvAge2], kvAge2PVal,
+        samspelPVal,
         alderFran: ages[0], alderTill: ages[ages.length - 1],
         gapFran, gapTill, gapDelta, nivaFran, nivaTill
     };

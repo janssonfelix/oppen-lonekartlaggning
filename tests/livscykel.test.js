@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { livscykelRegression, livscykelNiva, samspelSakerstallt, SAMSPEL_GRANS } from '../src/lib/livscykel.js';
-import { anpassaOLS } from '../src/lib/stat.js';
+import { anpassaOLS, invertera } from '../src/lib/stat.js';
 import { readFileSync } from 'node:fs';
 import { ickeTom } from './helpers/paastaende.js';
 
@@ -117,6 +117,22 @@ describe('[B3.10] livscykelRegression: skattning', () => {
     it('AIC och justerat R² är ändliga och justerat R² ligger under R²', () => {
         expect(Number.isFinite(res.aic)).toBe(true);
         expect(res.adjR2).toBeLessThanOrEqual(res.R2);
+    });
+
+    it('samspelPVal beräknas med gemensamt Wald-test på kön×ålder och kön×ålder²', () => {
+        const { X, y } = designMatris(rader, ['A', 'B', 'C']);
+        const fit = anpassaOLS(X, y);
+        const vcovSamspel = [[fit.vcovHC3[4][4], fit.vcovHC3[4][5]], [fit.vcovHC3[5][4], fit.vcovHC3[5][5]]];
+        const inv = invertera(vcovSamspel);
+        const t0 = fit.beta[4], t1 = fit.beta[5];
+        const W = t0 * (inv[0][0] * t0 + inv[0][1] * t1) + t1 * (inv[1][0] * t0 + inv[1][1] * t1);
+        const df = fit.n - fit.k;
+        expect(res.samspelPVal).toBeCloseTo(Math.pow(df / (df + W), df / 2), 12);
+        // Med tydligt linjärt samspel mellan kön och ålder blir samspelPVal säkerställt.
+        const medSamspel = rader.map(d => d.kon === 'kvinna' ? { ...d, lon: d.lon * Math.exp(-0.008 * (d.alder - 40)) } : d);
+        const sRes = livscykelRegression(medSamspel, { golv: 10 });
+        expect(sRes.samspelPVal).toBeLessThan(0.01);
+        expect(samspelSakerstallt(sRes.samspelPVal)).toBe(true);
     });
 });
 

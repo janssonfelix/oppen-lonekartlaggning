@@ -32,6 +32,10 @@ describe('valideraImportprofil', () => {
         expect(valideraImportprofil(profil({ kannetecken: ['850101-1234'] }))).toBeNull();
         expect(valideraImportprofil(profil({ namn: 'Lista 198501011234' }))).toBeNull();
     });
+    it('godtar 10-siffriga tal som inte är giltiga datum, men avvisar samordningsnummer', () => {
+        expect(valideraImportprofil(profil({ namn: 'Kod 556677-8899' }))).not.toBeNull();
+        expect(valideraImportprofil(profil({ namn: 'Lista 19850161-1234' }))).toBeNull();
+    });
     it('avvisar en rubrik eller ett namn över 80 tecken', () => {
         expect(valideraImportprofil(profil({ rubriker: { ...profil().rubriker, lon: ['L'.repeat(81)] } }))).toBeNull();
         expect(valideraImportprofil(profil({ namn: 'N'.repeat(81) }))).toBeNull();

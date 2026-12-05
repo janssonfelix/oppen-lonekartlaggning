@@ -4,12 +4,12 @@ Oppen lonekartlaggning - Release report
 Version:    2026.11.25
 Build:      2026-11-25
 Output:     oppen-lonekartlaggning.html
-Size:       2.87 MB (3009379 bytes)
-SHA-256:    c187b21da4ac8f1da1e1d3f76759d4e9063903e5442f59e9838dc1ecd19613ed
+Size:       2.88 MB (3017614 bytes)
+SHA-256:    7b587eeaaab3eb9d9c495950bf0cc2d8cfbcd90d1e37fcc99ef116688a6f3472
 
 Sources (storlek post-minify):
   - style.css (minified)          119.9 KB
-  - vendor/papaparse.min.js       18.4 KB
+  - vendor/papaparse.min.js       18.6 KB
   - vendor/xlsx.mini.min.js       272.5 KB
   - vendor/d3.min.js              274.0 KB
   - vendor/jszip.min.js           95.5 KB

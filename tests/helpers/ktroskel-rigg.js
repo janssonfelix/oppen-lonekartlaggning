@@ -7,7 +7,7 @@
  *
  * Utbruten ur ktroskel.test.js när sviten delades i åtta filer, så att Vitest fördelar dem över arbetare.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import * as espree from 'espree';
 import { createAppWindow } from './app-harness.js';
 import { attributtext, egenText } from './attributtext.js';

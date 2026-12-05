@@ -48,16 +48,18 @@ import { matchaImportprofil } from './importprofiler.js';
  * Ett värde som redan är ett tal (ur Excel) skrivs som det är, så att också 1e-7 läses rätt.
  *
  * @param {*} varde - Råvärde från CSV-/Excel-cell.
+ * @param {{tusentalTreSiffror?: boolean}} [opts] - Med `tusentalTreSiffror: false` tolkas en ensam punkt eller ett
+ *   ensamt kommatecken med tre siffror efter (t.ex. "1,000", "0,500") som decimaltecken i stället för tusental.
  * @returns {string} parseFloat-bar sträng ("" när värdet inte är ett tal i något av formaten).
  */
-export function _normaliseraTaltext(varde) {
+export function _normaliseraTaltext(varde, { tusentalTreSiffror = true } = {}) {
     if (typeof varde === 'number') return isFinite(varde) ? String(varde) : '';
     let s = varde.toString().trim()
-        .replace(/[\s  ']/g, '')        // mellanslag, NBSP, smal NBSP, apostrof-tusental
-        .replace(/(kronor|kr|sek|år|:-|,-|%)\.?$/i, '')   // valutasuffix, procenttecken och år
-        .replace(/^(kr|sek)\.?/i, '')                  // valutan före talet
+        .replace(/[\s\u00a0\u202f']/g, '')    // mellanslag, NBSP, smal NBSP, apostrof-tusental
         .replace(/−/g, '-')                   // minustecknet som verktyget och Intl skriver (annars tappas tecknet)
-        .replace(/^\+/, '');
+        .replace(/^\+/, '')
+        .replace(/(kronor|kr|sek|år|:-|,-|%)\.?$/i, '')   // valutasuffix, procenttecken och år
+        .replace(/^(-?)(kr|sek)\.?/i, '$1');              // valutan före talet (också efter minustecken)
     if (!/^-?[\d.,]*\d[\d.,]*$/.test(s)) return '';   // bara siffror, punkt och komma efter ett ev. minustecken
     const lastDot = s.lastIndexOf('.'), lastComma = s.lastIndexOf(',');
     if (lastDot !== -1 && lastComma !== -1) {
@@ -67,13 +69,14 @@ export function _normaliseraTaltext(varde) {
         if (!tusental.test(s.slice(0, decimal))) return '';
         s = s.slice(0, decimal).replace(/[.,]/g, '') + '.' + s.slice(decimal + 1);
     } else if (lastComma !== -1) {
-        // Endast komma: kommatecken med exakt 3-siffergrupper (t.ex. "32,500" / "1,234,567") = tusental;
-        // annars decimal (flera kommatecken utan tregrupper avvisas nedan).
-        if (/^-?[1-9]\d{0,2}(,\d{3})+$/.test(s)) s = s.replace(/,/g, '');
-        else                                      s = s.replace(/,/g, '.');
+        // Endast komma: med tusentalTreSiffror räknas även en ensam tregrupp ("32,500") som tusental; utan den krävs minst två tregrupper ("1,234,567").
+        const tusenRe = tusentalTreSiffror ? /^-?[1-9]\d{0,2}(,\d{3})+$/ : /^-?[1-9]\d{0,2}(,\d{3}){2,}$/;
+        if (tusenRe.test(s)) s = s.replace(/,/g, '');
+        else                 s = s.replace(/,/g, '.');
     } else if (lastDot !== -1) {
-        // Endast punkt: spegelvänd regel — "32.500" är tusental, "32.5" decimal.
-        if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+        // Endast punkt: spegelvänd regel — med tusentalTreSiffror är "32.500" tusental, utan den decimal.
+        const tusenRe = tusentalTreSiffror ? /^-?[1-9]\d{0,2}(\.\d{3})+$/ : /^-?[1-9]\d{0,2}(\.\d{3}){2,}$/;
+        if (tusenRe.test(s)) s = s.replace(/\./g, '');
         // annars: punkt är redan decimaltecken
     }
     // Ett tal: högst ett decimaltecken och minst en siffra.
@@ -98,13 +101,14 @@ export function tolkaTal(v) {
  * som annars maskerats av tysta 0-konverteringar.
  *
  * @param {*} v
+ * @param {{tusentalTreSiffror?: boolean}} [opts]
  * @returns {{status:'ok'|'empty'|'invalid', value:number, raw:*}}
  */
-export function tolkaTalStrikt(v) {
+export function tolkaTalStrikt(v, opts = {}) {
     if (v == null) return { status: 'empty', value: 0, raw: v };
     const raw = v.toString();
     if (raw.trim() === '') return { status: 'empty', value: 0, raw };
-    const n = parseFloat(_normaliseraTaltext(v));
+    const n = parseFloat(_normaliseraTaltext(v, opts));
     if (isNaN(n)) return { status: 'invalid', value: 0, raw };
     return { status: 'ok', value: n, raw };
 }
@@ -136,7 +140,7 @@ function _yrkeEtikett(s) {
  * @returns {string} "AID Etikett" eller bara AID/etikett om endera saknas.
  */
 export function _stadaYrkesfalt(varde) {
-    if (!varde) return "";
+    if (varde == null) return "";
     const s = varde.toString().trim();
     if (!s) return "";
     const aid = sifferprefixAvYrke(s) ?? "";
@@ -227,7 +231,7 @@ export function _utanHtmlTecken(s) {
  * @returns {string}
  */
 export function _normaliseraBas(varde) {
-    if (!varde) return "";
+    if (varde == null) return "";
     // Strippar HTML-meta-tecken (< > " ' &) vid inläsning som extra XSS-lager:
     // BAS renderas i attributkontext (data-bas="…", <option value="…">). esc()
     // escapear också citattecken, men detta är samma "defensive depth" som
@@ -243,7 +247,7 @@ export function _normaliseraBas(varde) {
  * rensade strängen. Tom sträng betyder "ingen AID" (= BAS-nivårad).
  */
 export function _normaliseraPolicyAid(varde) {
-    if (!varde) return "";
+    if (varde == null) return "";
     const v = _utanHtmlTecken(varde).trim();
     return sifferprefixAvYrke(v) ?? v;
 }
@@ -267,7 +271,7 @@ export function _normaliseraPolicyAid(varde) {
  * @returns {string} 'kvinna' | 'man' | normaliserad reststräng (okänd).
  */
 export function _normaliseraKon(varde) {
-    if (!varde) return "";
+    if (varde == null) return "";
     const v = varde.toString();
     const delar = v.match(/^([^()]*)\(([^()]*)\)\s*$/);
     if (delar) {
@@ -492,8 +496,8 @@ export function tolkaStatistikfil(rubriker, rader) {
     };
     const aidKol = k.aid;
     if (aidKol == null || k.median == null) return { fel: 'Filen saknar kolumnen AID eller Median. Kontrollera rubrikraden och läs in filen igen.' };
-    const tal = (r, kol) => { if (kol == null) return null; const t = tolkaTalStrikt(r[kol]); return t.status === 'ok' ? t.value : null; };
-    const andelar = rader.map(r => tal(r, k.andelKv));
+    const tal = (r, kol, opts) => { if (kol == null) return null; const t = tolkaTalStrikt(r[kol], opts); return t.status === 'ok' ? t.value : null; };
+    const andelar = rader.map(r => tal(r, k.andelKv, { tusentalTreSiffror: false }));
     const decimal = andelar.some(a => a != null) && andelar.every(a => a == null || a <= 1);
     const ut = [];
     rader.forEach((r, i) => {
@@ -538,21 +542,36 @@ export function tolkaLonerad(falt, referensar, medAnsvar = false) {
     const lonParsed   = tolkaTalStrikt(falt.lon);
     const alderParsed = tolkaTalStrikt(falt.alder);
     // Valfri arbetsvärderingspoäng (per befattning) — null när kolumn saknas/tom.
-    const poangParsed = tolkaTalStrikt(falt.poang);
+    const poangParsed = tolkaTalStrikt(falt.poang, { tusentalTreSiffror: false });
     const yrkeFull    = _stadaYrkesfalt(falt.yrke);
     // AID och etikett hålls isär. `r.yrke` är "AID Etikett"-strängen (den som vyerna visar);
     // `r.aid` och `r.yrkeLabel` ger ren AID-kod respektive enbart etikett-delen
     // för analyser som behöver något entydigt nyckel (t.ex. paret i likvärdigt arbete).
     const aid      = sifferprefixAvYrke(yrkeFull) ?? "";
     const yrkeLabel = aid ? yrkeFull.slice(aid.length).trim() : yrkeFull;
-    // Ålderskolumnen innehåller ibland FÖDELSEÅR (1900–<referensår−15>) i stället för
-    // ålder — ett värde ≥ 1900 är omöjligt som ålder, så omtolkningen är säker.
-    // Statusen 'birthyear' räknas i inläsningsrapporten (transparens).
+    // Ålderskolumnen innehåller ibland födelseår (1900–<referensår−15>) eller ISO-födelsedatum (ÅÅÅÅ-MM-DD) i stället
+    // för ålder. Statusen 'birthyear' räknas i inläsningsrapporten (transparens). Orimligt höga tal (> 200 utanför
+    // födelseårsintervallet, t.ex. ett rått Excel-serienummer) avvisas som ogiltiga.
     let alderVal = alderParsed.value;
     /** @type {string} */ let alderStatus = alderParsed.status;
-    if (alderStatus === 'ok' && alderVal >= 1900 && alderVal <= referensar - 15) {
+    const isoFodelsedatum = falt.alder != null
+        ? String(falt.alder).trim().match(/^((?:19|20)\d{2})-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/)
+        : null;
+    if (isoFodelsedatum) {
+        const fodelsear = Number(isoFodelsedatum[1]);
+        if (fodelsear >= 1900 && fodelsear <= referensar - 15) {
+            alderVal = referensar - fodelsear;
+            alderStatus = 'birthyear';
+        } else {
+            alderVal = 0;
+            alderStatus = 'invalid';
+        }
+    } else if (alderStatus === 'ok' && alderVal >= 1900 && alderVal <= referensar - 15) {
         alderVal = referensar - alderVal;
         alderStatus = 'birthyear';
+    } else if (alderStatus === 'ok' && alderVal > 200) {
+        alderVal = 0;
+        alderStatus = 'invalid';
     }
     return {
         bas:       _normaliseraBas(basRaw),
@@ -777,6 +796,26 @@ export function hittaRubrikrad(rader, sokordsgrupper, minTraffar = 2, profiler =
 
 const _AVGRANSARE = [';', ',', '\t', '|'];
 
+// Delar en ensam CSV-rad på `delim` med hänsyn till citattecken så inbäddade avgränsare behålls i sin cell.
+function _delaCsvRad(rad, delim) {
+    const celler = [];
+    let cur = '', iCitat = false;
+    for (let i = 0; i < rad.length; i++) {
+        const ch = rad[i];
+        if (ch === '"') {
+            if (iCitat && rad[i + 1] === '"') { cur += '"'; i++; }
+            else iCitat = !iCitat;
+        } else if (ch === delim && !iCitat) {
+            celler.push(cur);
+            cur = '';
+        } else {
+            cur += ch;
+        }
+    }
+    celler.push(cur);
+    return celler;
+}
+
 /**
  * Hittar rubrikraden i CSV-text och dess avgränsare. Exportverktyg lägger ofta försättsrader före rubrikerna
  * ("Rapport uttagen 2026-01-15;;;;"), och de får inte tas för rubriker. Varje rad delas med varje avgränsare som
@@ -791,7 +830,7 @@ const _AVGRANSARE = [';', ',', '\t', '|'];
  */
 export function _hittaCsvRubrik(text, sokordsgrupper, minTraffar = 2, profiler = []) {
     const delningar = text.split(_RADSLUT).slice(0, RUBRIKRAD_SOKDJUP).map(rad => _AVGRANSARE
-        .map(d => ({ d, celler: rad.split(d).map(c => c.replace(/^"+|"+$/g, '')) }))
+        .map(d => ({ d, celler: _delaCsvRad(rad, d) }))
         .filter(x => x.celler.length > 1));
     const r = hittaRubrikrad(delningar.map(rad => rad.map(x => x.celler)), sokordsgrupper, minTraffar, profiler);
     if (!r.hits) return { line: 0, delim: _gissaAvgransare(text), hits: 0 };

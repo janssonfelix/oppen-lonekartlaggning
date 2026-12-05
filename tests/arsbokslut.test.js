@@ -235,6 +235,10 @@ describe('årsbokslut: grupperna är AID-koden i BAS-intervallet (ADR-89)', () =
         const j2 = jamforArsbokslut(forra, bokslut(2026, { grupper: [grupp('101 Handläggare', null, -2)] }));
         expect(j2.grupper.ejJamforbara).toBe(false);
         expect(j2.grupper.kvar).toHaveLength(1);
+        // Symmetriskt: år med bas mot år utan bas ger också ejJamforbara.
+        const j3 = jamforArsbokslut(nu, forra);
+        expect(j3.grupper).toMatchObject({ ejJamforbara: true, kvar: [], nya: [], borta: [], antalForra: 2, antalNu: 1 });
+        expect(j3.nyckeltal.find(t => t.nyckel === 'antalFlaggade').diff).toBeNull();
     });
 });
 

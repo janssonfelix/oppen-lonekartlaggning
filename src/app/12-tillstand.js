@@ -175,11 +175,11 @@ export function hamtaData() {
     return state.data;
 }
 /**
- * Lista av unika BAS-intervall (sorterade alfabetiskt) i aktivt dataset.
+ * Lista av unika BAS-intervall (sorterade naturligt på svenska) i aktivt dataset.
  * @returns {string[]}
  */
 export function hamtaBasIntervall() {
-    return [...new Set(hamtaData().map(d => d.bas))].sort();
+    return [...new Set(hamtaData().map(d => d.bas))].sort((a, b) => String(a).localeCompare(String(b), 'sv', { numeric: true }));
 }
 
 /**
@@ -383,8 +383,17 @@ export function _kopieraMatrisTillUrklipp(rows, btn, { undantag = '' } = {}) {
     const tsv = tillTsv(_tsvMedStampel(rows, undantag));
     kopieraTextTillUrklipp(tsv, () => {
         meddelaSkarmlasare('Tabellen är kopierad.');
-        // Knappens innehåll (ikonen och texten) läggs tillbaka som det var.
-        if (btn) { const o = btn.innerHTML; btn.textContent = 'Kopierad'; setTimeout(() => { btn.innerHTML = o; }, 1500); }
+        // Knappens innehåll (ikonen och texten) läggs tillbaka som det var; upprepade klick förlänger timern utan att spara "Kopierad".
+        if (btn) {
+            if (!btn._kopieraNoder) btn._kopieraNoder = [...btn.childNodes];
+            clearTimeout(btn._kopieraTimer);
+            btn.textContent = 'Kopierad';
+            btn._kopieraTimer = setTimeout(() => {
+                btn.replaceChildren(...btn._kopieraNoder);
+                delete btn._kopieraNoder;
+                delete btn._kopieraTimer;
+            }, 1500);
+        }
     }, 'Webbläsaren tillät inte kopieringen. Använd knappen CSV i stället.');
 }
 /**

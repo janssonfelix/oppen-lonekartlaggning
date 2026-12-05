@@ -8,7 +8,7 @@ Verktyget innehåller därtill följande öppna bibliotek. Licenstexterna nedan 
 varje kopia av verktyget, som licenserna kräver.
 ========================================================================
 
-PapaParse 5.7.0 — MIT-licens
+PapaParse 5.7.1 — MIT-licens
 https://www.papaparse.com
 
 Copyright (c) 2015 Matthew Holt

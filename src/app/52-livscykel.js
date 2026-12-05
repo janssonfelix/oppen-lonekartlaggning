@@ -128,7 +128,7 @@ export function ritaLivscykel(given) {
     let coachRubrik, coachText;
     if (coachKategori === 'konstant') {
         coachRubrik = 'Samma skillnad över karriären';
-        coachText = `Skillnaden ändras <strong>inte säkert</strong> med åldern (p<sub>kön×ålder</sub> ${pLika(result.kvAgePVal)}, p<sub>kön×ålder²</sub> ${pLika(result.kvAge2PVal)}). Förändringen i rutan bredvid är därför inte säkerställd. <strong>Att utforska:</strong> lägg kraften på de strukturella analyserna (${T.niva.fl}, likvärdigt arbete) snarare än på karriären.`;
+        coachText = `Skillnaden ändras <strong>inte säkert</strong> med åldern (p<sub>samspel</sub> ${pLika(result.samspelPVal)}, p<sub>kön×ålder</sub> ${pLika(result.kvAgePVal)}, p<sub>kön×ålder²</sub> ${pLika(result.kvAge2PVal)}). Förändringen i rutan bredvid är därför inte säkerställd. <strong>Att utforska:</strong> lägg kraften på de strukturella analyserna (${T.niva.fl}, likvärdigt arbete) snarare än på karriären.`;
     } else if (coachKategori === 'växande') {
         coachRubrik = 'Skillnaden växer med åldern';
         coachText = `Skillnaden är större i de högre åldrarna än i de lägre: kvinnors lön mot mäns ${result.gapDelta < 0 ? 'sjunker' : 'stiger'} med ${svTal(Math.abs(result.gapDelta), 1)} procentenheter mellan ${result.alderFran} och ${result.alderTill} år. Kurvorna är ett tvärsnitt och visar inte orsaken, men hypoteser att pröva är (1) <strong>föräldraledighet</strong> vars effekt samlas över karriären, (2) <strong>långsammare karriärväg</strong> för ${result.gapTill < 0 ? 'kvinnor' : 'män'} — färre steg till högre BAS, (3) <strong>lönerevisioner som slår olika</strong> år efter år. <strong>Att utforska:</strong> granska löneöversynernas utfall per kön i organisationens egna system (verktyget analyserar en kartläggning i taget), kontrollera befordringar per ${T.niva.en}, undersök om föräldralediga får samma lönelyft som heltidsarbetande.`;
@@ -174,6 +174,7 @@ export function ritaLivscykel(given) {
             <div class="stat-box" title="Test av om skillnaden förändras med åldern (kön×ålder). Vid p ≥ 0,10 är förändringen inte säkerställd.">
                 <div class="stat-etikett fs-xs marg-0-0-4">Är förändringen säkerställd?</div>
                 <div class="livscykel-provning fs-sm lh-1_5">
+                    Gemensamt: p ${pLika(result.samspelPVal)}, ${sakerOrd(result.samspelPVal)}<br>
                     Linjär: p ${pLika(result.kvAgePVal)}, ${sakerOrd(result.kvAgePVal)}<br>
                     Kvadratisk: p ${pLika(result.kvAge2PVal)}, ${sakerOrd(result.kvAge2PVal)}
                 </div>

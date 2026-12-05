@@ -15,7 +15,7 @@
  * laddar ner resultatet som Blob och läser vid start blocket ur DOM:en.
  */
 
-import { tolkaPaket } from './organisationspaket.js';
+import { byggPaket, tolkaPaket } from './organisationspaket.js';
 
 export const MALL_ID = 'inbakat-organisationspaket';
 // Mallens öppningstagg byggs ihop av delar, så att den exakta strängen inte står i källkoden (som
@@ -126,7 +126,9 @@ export function flyttaOrganisationsfil(gammalHtml, nyHtml, meta) {
     const t = tolkaPaket(ut.json);
     if (!t.ok) return { ok: false, fel: `Paketet i den gamla filen går inte att läsa: ${t.fel}` };
     const organisation = t.paket.organisation;
-    const r = bakaIn(nyHtml, ut.json, { skapad: meta.skapad, organisation, verktygssha: meta.verktygssha });
+    // Paketet byggs om genom vitlistan i byggPaket så att okända fält ur den gamla filen rensas bort.
+    const saneradJson = JSON.stringify(byggPaket({ ...t.paket, ...t.delar }));
+    const r = bakaIn(nyHtml, saneradJson, { skapad: meta.skapad, organisation, verktygssha: meta.verktygssha });
     if (!r.ok) return { ok: false, fel: r.fel.replace(/^Filen/, 'Den nya filen') };
     return { ok: true, html: r.html, franVersion: k.version, tillVersion: r.version, organisation,
         paketSkapat: t.paket.skapat, aldreVersion: jamforVersion(k.version, r.version) === 1 };

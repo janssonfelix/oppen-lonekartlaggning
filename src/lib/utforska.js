@@ -40,6 +40,7 @@ function _matt(lons, matt) {
         case 'p25': return kvantil(lons, 0.25);
         case 'p75': return kvantil(lons, 0.75);
         case 'p90': return kvantil(lons, 0.90);
+        // Lönespridning som kvot (P90 / P10); årsbokslutet använder i stället (P90 − P10) / median.
         case 'spridning': {
             const p10 = kvantil(lons, 0.10);
             return p10 > 0 ? kvantil(lons, 0.90) / p10 : null;

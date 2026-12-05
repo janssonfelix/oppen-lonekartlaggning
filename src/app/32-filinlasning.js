@@ -173,10 +173,15 @@ function _efterInlastData() {
     // vid stora underlag. De körs EFTER att gränssnittet målats (deferrade i två steg så
     // statusnotisen hinner synas). Flikbesök renderar ändå on-demand via
     // ritaFlik, och exporterna räknar själva det som saknas (se exportAlltTillExcel).
+    _rensaBakgrundsTimers();
     const DEFER_NOTE = ' · förbereder analyser i bakgrunden…';
-    setTimeout(() => {
+    const t1 = setTimeout(() => {
+        const i1 = _bakgrundsTimers.indexOf(t1);
+        if (i1 >= 0) _bakgrundsTimers.splice(i1, 1);
         if (dataStatus) dataStatus.textContent += DEFER_NOTE;
-        setTimeout(() => {
+        const t2 = setTimeout(() => {
+            const i2 = _bakgrundsTimers.indexOf(t2);
+            if (i2 >= 0) _bakgrundsTimers.splice(i2, 1);
             try {
                 ritaLoneskillnadPerBas(lsBasVymodell());
                 ritaAlderOchLon("__ALLA__");
@@ -187,7 +192,9 @@ function _efterInlastData() {
                 visningNy();   // det som räknades i bakgrunden visas när fliken ritas om (ADR-81)
             }
         }, 50);
+        _bakgrundsTimers.push(t2);
     }, 0);
+    _bakgrundsTimers.push(t1);
 }
 
 // ---- CSV-mall: nedladdning ----
@@ -214,7 +221,7 @@ const XLS_FEL = 'Filen är i äldre Excel-format (.xls). Spara om som .xlsx elle
  * @throws {Error} om arbetsboken inte kan läsas eller saknar datarader.
  */
 function _xlsxTillObjekt(buf, synonymGroups, minHits = 2, profiler = []) {
-    const wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+    const wb = XLSX.read(new Uint8Array(buf), { type: 'array', cellNF: true });
     const sheetName = wb.SheetNames[0];
     const ws = wb.Sheets[sheetName];
     // Tabellen byggs bara fram till de celler som har värden: ett uppblåst område i bladet låser annars fliken.
@@ -226,7 +233,9 @@ function _xlsxTillObjekt(buf, synonymGroups, minHits = 2, profiler = []) {
         ws['!ref'] = XLSX.utils.encode_range(omrade);
     }
     const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: true });
-    const startRad = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0;
+    const refOmrade = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : { s: { r: 0, c: 0 } };
+    const startRad = refOmrade.s.r;
+    const startKol = refOmrade.s.c;
     if (!grid.length) throw new Error('Excel-bladet är tomt.');
     const hdrIdx = hittaRubrikrad(grid.map(r => [r || []]), synonymGroups, minHits, profiler).line;
     // En rubrik som återkommer döps om som PapaParse gör med CSV (Lön, Lön_1, …), så att den första kolumnen gäller i båda.
@@ -247,8 +256,19 @@ function _xlsxTillObjekt(buf, synonymGroups, minHits = 2, profiler = []) {
         let hasValue = false;
         headers.forEach((h, c) => {
             if (!h) return;
-            const v = r[c];
-            const s = v == null ? '' : String(v);
+            const cell = ws[XLSX.utils.encode_cell({ r: startRad + i, c: startKol + c })];
+            let s;
+            if (cell && cell.t === 'n' && cell.z && XLSX.SSF?.is_date?.(cell.z)) {
+                const d = XLSX.SSF.parse_date_code?.(cell.v);
+                s = d && d.y && d.m && d.d
+                    ? `${String(d.y).padStart(4, '0')}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`
+                    : (r[c] == null ? '' : String(r[c]));
+            } else {
+                const v = r[c];
+                s = v instanceof Date && !isNaN(v.getTime())
+                    ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`
+                    : (v == null ? '' : String(v));
+            }
             obj[h] = s;
             if (s.trim() !== '') hasValue = true;
         });
@@ -330,6 +350,21 @@ export function lasTabellfil(file, synonymGroups, utfall, typ) {
 const _filLasningar = {};
 function _nyLasning(typ) { _filLasningar[typ] = (_filLasningar[typ] || 0) + 1; return _filLasningar[typ]; }
 function _senasteLasning(typ, nr) { return _filLasningar[typ] === nr; }
+
+// Bakgrundstimers för uppskjutna beräkningar efter inläsning; töms vid omstart eller Rensa all data.
+/** @type {ReturnType<typeof setTimeout>[]} */
+const _bakgrundsTimers = [];
+function _rensaBakgrundsTimers() {
+    while (_bakgrundsTimers.length) clearTimeout(_bakgrundsTimers.pop());
+}
+
+/** Avbryter pågående bakgrundstimers och väntande filläsningar samt nollställer mappningens statusminnen. */
+export function filinlasningRensa() {
+    _rensaBakgrundsTimers();
+    for (const typ of Object.keys(_filLasningar)) _filLasningar[typ] = (_filLasningar[typ] || 0) + 1;
+    _senasteInlasningLyckades = false;
+    _profilBesked = '';
+}
 
 /**
  * @param {File} file
@@ -416,9 +451,10 @@ function lasInStrukturfil(file, kolumnmappning) {
     const tidigareImportprofil = state.importprofil;
     const valjImportprofil = headers => { state.importprofil = _importprofilFor(headers); };
     // Kolumnmappningen som filen läses med; den förra gäller igen om filen inte blir inläst (_aterstallTidigare).
+    // En uttrycklig mappning (Tillämpa/Återställ) gäller genast; annars sätts den i _lasLonefil när läsningen inte har avbrutits.
     const tidigareKolumnmappning = state.columnMap;
     const nyKolumnmappning = kolumnmappning === undefined ? state.columnMap : kolumnmappning;
-    state.columnMap = nyKolumnmappning;
+    if (kolumnmappning !== undefined) state.columnMap = nyKolumnmappning;
     const _aterstallTidigare = () => {
         state.ansvarKolumn = tidigareAnsvarKolumn;
         state.importprofil = tidigareImportprofil;
@@ -628,6 +664,7 @@ function lasInStrukturfil(file, kolumnmappning) {
           failLoad(XLS_FEL);
           return;
       }
+      state.columnMap = nyKolumnmappning;
       if (fmt === 'xlsx') {
           // Excel-väg: hela bladet läses (kan inte strömmas), därefter exakt
           // samma pipeline som CSV — inläsningskontrollen på sample, sedan processRow.
@@ -672,7 +709,18 @@ function lasInStrukturfil(file, kolumnmappning) {
             // inte kan retain'a raden i sin interna struktur.
             results.data = null;
         },
-        complete: () => {
+        complete: (results) => {
+            if (!capturedHeaders && results?.meta?.fields?.length) {
+                capturedHeaders = results.meta.fields.slice();
+                valjImportprofil(capturedHeaders);
+            }
+            if (!capturedHeaders && linjer.length && linjer[0].trim()) {
+                const hdrParsed = Papa.parse(linjer[0], { header: true, delimiter: detectedDelim });
+                if (hdrParsed?.meta?.fields?.length) {
+                    capturedHeaders = hdrParsed.meta.fields.slice();
+                    valjImportprofil(capturedHeaders);
+                }
+            }
             // Inläsningskontrollen på samplet från hela filen; fälls filen släpps de lästa raderna.
             if (sampleBuffer && sampleBuffer.length > 0) {
                 const sensitive = hittaKansligaKolumner(sampleBuffer, capturedHeaders);

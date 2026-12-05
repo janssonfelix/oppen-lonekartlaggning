@@ -49,6 +49,9 @@ describe('organisationspaket: avvisning', () => {
     it('inte JSON', () => expect(fel('{ inte json')).toMatch(/JSON/));
     it('fel format', () => expect(fel(JSON.stringify({ ...byggPaket(underlag()), format: 'annat' }))).toMatch(/organisationspaket/));
     it('nyare version', () => expect(fel(JSON.stringify({ ...byggPaket(underlag()), version: 2 }))).toMatch(/version/i));
+    it('ogiltig version (0, negativ eller decimaltal)', () => {
+        for (const v of [0, -1, 0.5]) expect(fel(JSON.stringify({ ...byggPaket(underlag()), version: v }))).toMatch(/version/i);
+    });
     it('saknat organisationsnamn', () => {
         const p = byggPaket(underlag()); p.organisation = {};
         expect(fel(JSON.stringify(p))).toMatch(/organisation/);
@@ -195,6 +198,7 @@ describe('organisationspaket: liknarPersonuppgift', () => {
         expect(liknarPersonuppgift('Anna 19800101-1234')).toBe(true);
         expect(liknarPersonuppgift('hr@exempel.se')).toBe(false);
         expect(liknarPersonuppgift('Exempelkommunen 2026')).toBe(false);
+        expect(liknarPersonuppgift('556677-8899')).toBe(false);
     });
 });
 

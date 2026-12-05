@@ -195,6 +195,10 @@ describe('[B1.3] anpassaOLS', () => {
         expect(close(fit.beta[2], -1, 1e-6)).toBe(true);
         expect(close(fit.R2, 1, 1e-6)).toBe(true);
     });
+    it('returnerar null när X är tom eller saknar kolumner', () => {
+        expect(anpassaOLS([], [])).toBeNull();
+        expect(anpassaOLS([[]], [1])).toBeNull();
+    });
     it('returnerar null när n < k + 2', () => {
         const X = [
             [1, 1, 2],
@@ -419,6 +423,12 @@ describe('pVardeTvasidigt', () => {
         expect(pVardeTvasidigt(2.0, 103, 3)).toBeCloseTo(2 * (1 - tFordelningCdf(2.0, 100)), 12);
         expect(pVardeTvasidigt(2.0, 103, 3)).toBeCloseTo(0.048212, 5);
         expect(pVardeTvasidigt(2.0, 103, 3)).toBeGreaterThan(2 * (1 - normalCdf(2.0)));
+    });
+    it('stort |t| (t = 12, df = 100) ger positivt p-värde under 1e-16 utan utsläckning', () => {
+        const p = pVardeTvasidigt(12, 103, 3);
+        expect(p).toBeGreaterThan(0);
+        expect(p).toBeLessThan(1e-16);
+        expect(pVardeTvasidigt(-12, 103, 3)).toBe(p);
     });
     it('returnerar NaN för df ≤ 0', () => {
         expect(Number.isNaN(pVardeTvasidigt(1, 3, 3))).toBe(true);

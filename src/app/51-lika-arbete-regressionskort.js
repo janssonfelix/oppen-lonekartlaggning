@@ -560,6 +560,8 @@ export function ritaRegressionskort() {
         ? `<div class="bak-info-bg rund-4 fs-sm lh-1_55 marg-t-10 pad-10-14">
             <strong>Slutsats:</strong> ${stegUt.explainedShare < 0
                 ? `${esc(fmT.forklarasAv)} förklarar inget av den råa löneskillnaden: när ${fmT.variabler.length > 2 ? 'de' : 'den'} räknas bort blir skillnaden större, <strong>${svPct(100 - stegUt.explainedShare, 0)}</strong> av den råa, och det är huvudtalets oförklarade skillnad.`
+                : stegUt.explainedShare > 100
+                ? `${esc(fmT.forklarasAv)} förklarar hela den råa löneskillnaden (<strong>${svPct(stegUt.explainedShare, 0)}</strong>) och vänder tecknet på den kvarstående skillnaden (<strong>${svPct(stegUt.explainedShare - 100, 0)}</strong> av den råa åt motsatt håll).`
                 : `${esc(fmT.forklarasAv)} förklarar ${svPct(stegUt.explainedShare, 0)} av den råa löneskillnaden; <strong>${svPct(100 - stegUt.explainedShare, 0)}</strong> blir kvar som huvudtalets oförklarade skillnad.`}${yrkesStegKvar(budget)} Det oförklarade är det som <em>inte</em> kan tillskrivas ${fmT.variabler.length > 2 ? 'dessa faktorer' : 'den faktorn'} och som lönekartläggningen ska granska närmare.
            </div>`
         : '';
@@ -1022,7 +1024,7 @@ export function ritaBlinderOaxacaKort(reg) {
     // Talen har verktygets tecken, kvinnor mot män, och andelarna av den råa skillnaden behåller sitt tecken
     // (blinderOaxaca i src/lib/regression.js): verkar delarna åt olika håll är den ena andelen negativ.
     const ragap = r.rawGapPct, forklarat = r.explainedPct, oforklarat = r.unexplainedPct;
-    const motsatt = r.andelForklarad < 0 ? 'den förklarade' : r.andelOforklarad < 0 ? 'den oförklarade' : null;
+    const motsatt = r.andelForklarad != null && r.andelForklarad < 0 ? 'den förklarade' : r.andelOforklarad != null && r.andelOforklarad < 0 ? 'den oförklarade' : null;
 
     // Texterna följer modellen (ADR-56); noteringen om det bortvalda tas ur huvudregressionen.
     const t = _fmTexter(r.modell);
@@ -1061,12 +1063,12 @@ export function ritaBlinderOaxacaKort(reg) {
                 <div class="bak-ok-bg rund-8 pad-14 ta-mitt">
                     <div class="etikett-versal">Förklarat av ${esc(t.fras)}, procentenheter</div>
                     <div class="farg-ok fs-nyckeltal fw-700 marg-t-4">${svTal(Math.abs(forklarat), 1)}</div>
-                    <div class="finstilt">≈ ${svPct(r.andelForklarad, 0)} av den råa skillnaden</div>
+                    ${r.andelForklarad != null ? `<div class="finstilt">≈ ${svPct(r.andelForklarad, 0)} av den råa skillnaden</div>` : ''}
                 </div>
                 <div class="bak-varning-bg rund-8 pad-14 ta-mitt">
                     <div class="etikett-versal">Oförklarat, procentenheter</div>
                     <div class="farg-varning fs-nyckeltal fw-700 marg-t-4">${svTal(Math.abs(oforklarat), 1)}</div>
-                    <div class="finstilt">≈ ${svPct(r.andelOforklarad, 0)} av den råa skillnaden</div>
+                    ${r.andelOforklarad != null ? `<div class="finstilt">≈ ${svPct(r.andelOforklarad, 0)} av den råa skillnaden</div>` : ''}
                 </div>
             </div>
 

@@ -139,10 +139,15 @@ export function fordela(rader, generell, riktningar, avrundning) {
             const frac = pott / groupSum;
             gd = lons.map(x => (x > 0 ? x * frac : 0));
         } else {
+            const posIdx = [];
+            const posLons = [];
+            lons.forEach((x, j) => { if (x > 0) { posIdx.push(j); posLons.push(x); } });
             const cap = t.dist === 'target'
-                ? (t.targetLevel === 'p25' ? kvantil(lons, 0.25) : median(lons))
+                ? (t.targetLevel === 'p25' ? kvantil(posLons, 0.25) : median(posLons))
                 : Infinity;
-            gd = _lyftLagstForst(lons, pott, cap);
+            const posGd = _lyftLagstForst(posLons, pott, cap);
+            gd = new Array(lons.length).fill(0);
+            posIdx.forEach((j, k) => { gd[j] = posGd[k]; });
         }
         idxs.forEach((i, j) => { tgtDeltas[i] += gd[j]; });
     });
@@ -521,7 +526,7 @@ export function likalonslyftForMal(rader, { malPct = TROSKELMAL_STANDARD_PCT, si
     const kvinnor = rader.filter(arKvinna);
     const utgangslage = skatta(rader);
     if (utgangslage.konPct == null) return { status: 'ingenSkattning', utgangslage };
-    const okFor = g => signifikans ? (g.pValue == null || g.pValue > TROSKELMAL_SIGNIFIKANS_P) : (g.konPct != null && g.konPct >= -malPct);
+    const okFor = g => signifikans ? (g.pValue == null || g.pValue > TROSKELMAL_SIGNIFIKANS_P || (g.konPct != null && g.konPct >= 0)) : (g.konPct != null && g.konPct >= -malPct);
     const medLyft = x => {
         const sim = rader.map(r => arKvinna(r) ? { ...r, lon: r.lon * (1 + x / 100) } : r);
         const g = skatta(sim);

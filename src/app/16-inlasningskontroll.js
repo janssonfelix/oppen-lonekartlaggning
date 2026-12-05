@@ -96,7 +96,7 @@ export function ritaValideringsrapport() {
                 ${kMaskedBas > 0
                     ? `<div class="dvr-row ok"><span><span class="dvr-icon">${ikon('las')}</span>BAS under minsta gruppstorlek (n&lt;${kInstalld()}, redovisas inte i exporterna):</span><span class="dvr-value">${kMaskedBas}</span></div>`
                     : ''}
-                <div class="text-dampad-xs lh-1_4 marg-t-6">${outliers.length > 0 ? 'Granska Outliers-detektorn nedan för detaljer.' : 'Inga uppenbara registerfel hittades.'}</div>
+                <div class="text-dampad-xs lh-1_4 marg-t-6">${outliers.length > 0 ? 'Granska extremvärdena nedan för detaljer.' : 'Inga uppenbara registerfel hittades.'}</div>
             </div>
 
             <div class="dvr-section">

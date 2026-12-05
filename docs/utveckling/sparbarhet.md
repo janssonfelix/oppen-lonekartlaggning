@@ -103,7 +103,7 @@ avsnitt 11.
 | B4.3 | Generatorn: seed ur lönerna (sorterade), FNV-1a och mulberry32 | `froAvTal`, `slumpFor`, `rng.js` | lönerna | ADR-86 | `tests/rng.test.js`, `tests/slumpintervall-ordning.test.js` | saknas |
 | B4.4 | Konfidensband kring en regressionslinje | `regressionslinjensBand`, `osakerhet.js` | x, y | verktygets eget val, ingen extern källa | `tests/osakerhet.test.js` | saknas |
 | B4.5 | Minsta upptäckbara skillnad vid 80 % styrka och α = 0,05 | `mdeProcent`, `styrkeanalys`, `gruppMde`, `osakerhet.js` | σ, antal per kön | verktygets eget val, ingen extern källa | `tests/osakerhet.test.js` | saknas |
-| B4.6 | Extremvärden: z på log-lön per BAS-intervall, \|z\| ≥ 3 | `extremvarden`, `osakerhet.js` | lön, BAS | verktygets eget val, ingen extern källa | `tests/osakerhet.test.js` | saknas |
+| B4.6 | Extremvärden: leave-one-out-z på positiv log-lön mot övriga i BAS-intervallet, \|z\| ≥ 3 | `extremvarden`, `osakerhet.js` | lön, BAS | verktygets eget val, ingen extern källa | `tests/osakerhet.test.js` | saknas |
 | B4.7 | Trattdiagrammets fält | `trattUnderlag`, `osakerhet.js` | lön, kön, AID, BAS | verktygets eget val, ingen extern källa; grupperna ADR-89 | `tests/osakerhet.test.js`, `tests/grupp-aid-kod.test.js` | saknas |
 | B4.8 | Kvantilregressionens intervall | `kvantilBootstrap`, `osakerhet.js` | som kvantilregressionen | ADR-63, 86 | `tests/osakerhet.test.js` | saknas |
 | B4.9 | Slumpens gränser: omkastning (1 000 dragningar), över 300 personer normalformeln | `slumpensGranser`, `omkastningsGranser`, `status.js` | lön, kön | ADR-59, 86 | `tests/status-trappa.test.js`, `tests/slumpintervall-ordning.test.js` | saknas |

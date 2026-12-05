@@ -848,6 +848,11 @@ describe('[B3.13] Livscykelns vymodell', () => {
         expect([m(-5, 0.10), m(-2.01), m(-2), m(2.01), m(2)]).toEqual(['konstant', 'växande', 'praktiskt konstant', 'växande', 'praktiskt konstant']);
         // Skillnaden mäts som avståndet till lika lön: kvinnorna före män åt båda håll, och kvinnorna efter.
         expect([m(-10, 0.05, -5), m(-2, 0.05, -5), m(10, 0.05, 5), m(2, 0.05, 5)]).toEqual(['växande', 'krympande', 'växande', 'krympande']);
+        // När samspelPVal finns avgör det framför enskilda kvAgePVal/kvAge2PVal.
+        expect(livscykelMonster({ gapFran: 0, gapTill: -5, kvAgePVal: 0.5, kvAge2PVal: 0.5, samspelPVal: 0.05 })).toBe('växande');
+        expect(livscykelMonster({ gapFran: 0, gapTill: -5, kvAgePVal: 0.01, kvAge2PVal: 0.01, samspelPVal: 0.25 })).toBe('konstant');
+        expect(vymodellLivscykel({ ...lc(10).res, samspelPVal: 0.05 }, { rader: regUnderlag(), k: 10, huvud: { error: 'x' } }).samspel).toBe(true);
+        expect(vymodellLivscykel({ ...lc(10).res, kvAgePVal: 0.01, samspelPVal: 0.25 }, { rader: regUnderlag(), k: 10, huvud: { error: 'x' } }).samspel).toBe(false);
     });
     it('jämförelsen med huvudmodellen: tillskottet i justerat R² och om urvalen är desamma', () => {
         const { res, vm } = lc(10);

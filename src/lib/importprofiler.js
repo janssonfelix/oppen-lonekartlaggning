@@ -29,8 +29,8 @@ export const MAX_PROFILER = 50;
 export const MAX_RUBRIKER_PER_ROLL = 20;
 export const MAX_TEXT = 80;
 
-/** Text som liknar ett personnummer; delas med organisationspaketet. */
-export const PNR = /\b(19|20)?\d{6}[-+]?\d{4}\b/;
+/** Text som liknar ett personnummer eller samordningsnummer; delas med organisationspaketet. */
+export const PNR = /\b(?:19|20)?\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]|6[1-9]|[78]\d|9[01])[-+]?\d{4}\b/;
 // Styrtecken och HTML-metatecken tas bort. Rubrikerna jämförs ändå utan andra tecken än a–z och 0–9 (se nedan),
 // så det ändrar aldrig vilken kolumn en profil pekar på.
 const BORT = /[\u0000-\u001f\u007f<>"'&]/g;

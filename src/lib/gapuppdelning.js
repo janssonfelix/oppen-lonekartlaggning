@@ -188,7 +188,8 @@ function _beraknaPoster(rader, k, variabler) {
         if (g === 'Kvinna') kv.push(r);
         else if (g === 'Man') ma.push(r);
     }
-    if (kv.length < k || ma.length < k) return null;
+    const minAntal = Math.max(1, k || 1);
+    if (kv.length < minAntal || ma.length < minAntal) return null;
 
     const medel = { kv: _medel(kv), ma: _medel(ma) };
     const wTot = (medel.ma + medel.kv) / 2;

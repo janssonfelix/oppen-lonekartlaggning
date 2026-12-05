@@ -312,9 +312,10 @@ export function gruppMde(nKv, nMa, sigma) {
 // ---- Extremvärden ----
 
 /**
- * Löner som ligger ovanligt långt från sitt BAS-intervalls medel på log-skala (robust mot positivt skev fördelning):
- * z = (log(lön) − μ)/σ inom BAS-intervallet, och |z| ≥ troskel flaggas för manuell granskning (kan vara felinmatning).
- * BAS-intervall med färre än `golv` personer bedöms inte (för få för en spridningsskattning).
+ * Löner som ligger ovanligt långt från övriga i sitt BAS-intervalls medel på log-skala (leave-one-out, robust mot
+ * positivt skev fördelning och mot att en kraftig avvikare själv blåser upp medel och spridning):
+ * z = (log(lön) − μ_övriga)/σ_övriga inom BAS-intervallet, och |z| ≥ troskel flaggas för manuell granskning (kan vara felinmatning).
+ * Rader med lön ≤ 0 ignoreras. BAS-intervall med färre än `golv` giltiga personer bedöms inte (för få för en spridningsskattning).
  * Könet skrivs 'Kvinna' eller 'Man'; rader utan känt kön finns inte i underlaget (de utesluts vid inläsningen).
  * @param {Array<{lon:number, bas:any, yrke?:any, kon:string, alder?:any, radnr?:any}>} rader
  * @param {number} golv  minsta antal personer i BAS-intervallet (statGolv() i appen)
@@ -323,9 +324,9 @@ export function gruppMde(nKv, nMa, sigma) {
  *   sorterade på |z|, störst först
  */
 export function extremvarden(rader, golv, troskel = EXTREMVARDE_Z) {
-    const d = rader;
+    const d = (rader || []).filter(r => r && r.lon > 0);
     if (!d.length) return [];
-    // Gruppera per BAS, beräkna log-mean + log-SD
+    // Gruppera per BAS, beräkna leave-one-out log-medel och log-SD på övriga rader i samma intervall
     /** @type {Record<string, any[]>} */
     const byBas = {};
     d.forEach((r, idx) => {
@@ -335,15 +336,22 @@ export function extremvarden(rader, golv, troskel = EXTREMVARDE_Z) {
     /** @type {Array<{radnr:any, bas:any, yrke:any, kon:string, alder:any, lon:number, groupMedian:number, z:number, diffPct:number}>} */
     const results = [];
     Object.entries(byBas).forEach(([_bas, rows]) => {
-        if (rows.length < golv) return; // för få för en spridningsskattning
+        if (rows.length < Math.max(2, golv)) return; // för få för en spridningsskattning
         const logs = rows.map(r => Math.log(r.lon));
-        const mean = logs.reduce((s, v) => s + v, 0) / logs.length;
-        const variance = logs.reduce((s, v) => s + (v - mean) ** 2, 0) / Math.max(1, logs.length - 1);
-        const sd = Math.sqrt(variance);
-        if (sd === 0) return;
+        const y0 = logs[0];
+        const dLogs = logs.map(v => v - y0);
+        let S = 0, S2 = 0;
+        for (const v of dLogs) { S += v; S2 += v * v; }
+        const m = rows.length - 1;
+        const denomVar = Math.max(1, m - 1);
         const groupMedian = median(rows.map(r => r.lon));
-        rows.forEach(r => {
-            const z = (Math.log(r.lon) - mean) / sd;
+        rows.forEach((r, i) => {
+            const yi = dLogs[i];
+            const meanOvr = (S - yi) / m;
+            const varOvr = (S2 - yi * yi - m * meanOvr * meanOvr) / denomVar;
+            const sdOvr = Math.sqrt(Math.max(0, varOvr));
+            if (!(sdOvr > 1e-12)) return;
+            const z = (yi - meanOvr) / sdOvr;
             if (Math.abs(z) >= troskel) {
                 results.push({
                     radnr: r.radnr ?? null,

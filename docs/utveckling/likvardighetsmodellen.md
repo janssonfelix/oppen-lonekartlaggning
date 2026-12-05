@@ -219,12 +219,12 @@ var sida, ADR-86).
 **Den åldersjusterade skillnaden** (`aldersjusteradSkillnad`) räknas bara för interna par. I jämförelseetiketten skattas
 log(lön) = a + b · ålder med OLS. Kraven är minst 10 personer med ålder (`ALDERS_GOLV_STANDARD`, opts `aldersGolv`) och
 minst 5 års åldersspridning (`ALDERS_SPRIDNING_MIN`), och att den kvinnodominerade AID-etiketten har någon med ålder;
-annars `null`. Lönen prediceras vid varje person i den kvinnodominerade AID-etiketten med dennes ålder, och medianen av prediktionerna
-är den åldersjusterade jämförelsemedianen (`medianJusterad`). Skillnaden räknas i kronor och procent mot den
-kvinnodominerade AID-etikettens **råa** median, så att den är jämförbar med parets råa skillnad. Den visar hur mycket av
-skillnaden som kan bero på åldersstruktur. Paret bär också medelåldern per sida (`kvMedelAlder`, `maMedelAlder`;
-`maMedelAlder` bara för interna par). Externa par får `null`: jämförelsestatistiken saknar individdata. Ett par utan
-justerad skillnad finns kvar.
+annars `null`. Lönen prediceras vid varje person med känd ålder i den kvinnodominerade AID-etiketten; eftersom
+prediktionen är monoton i åldern motsvarar medianen av prediktionerna (`medianJusterad`) standardisering till den
+delmängdens medianålder. Skillnaden räknas i kronor och procent mot samma delmängds medianlön (så att den sammanfaller
+med parets råa skillnad när alla har känd ålder). Den visar hur mycket av skillnaden som kan bero på åldersstruktur.
+Paret bär också medelåldern per sida (`kvMedelAlder`, `maMedelAlder`; `maMedelAlder` bara för interna par). Externa
+par får `null`: jämförelsestatistiken saknar individdata. Ett par utan justerad skillnad finns kvar.
 
 Den justerade skillnaden står i flikens kolumn *Justerad för ålder* (verktygstipset säger varför den saknas),
 bevis-popupen (med medelålder per sida), flikens CSV- och Excel-export (med en metodrad) och rapportunderlagets

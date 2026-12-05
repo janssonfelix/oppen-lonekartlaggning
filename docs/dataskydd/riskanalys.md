@@ -1,7 +1,7 @@
 # Risk- och sårbarhetsanalys (dataskydd och informationssäkerhet) — Öppen lönekartläggning
 
-**Bygge:** `2026.11.25` · **Artefakt-SHA-256:** `2de5ce3e6ce5df3842a30664044984256d4d8537d44e598f0cabd8dac2a016c4` (se `dist/RELEASE.txt`).
-**Granskningsdatum:** 2026-11-27.
+**Bygge:** `2026.11.25` · **Artefakt-SHA-256:** `7b587eeaaab3eb9d9c495950bf0cc2d8cfbcd90d1e37fcc99ef116688a6f3472` (se `dist/RELEASE.txt`).
+**Granskningsdatum:** 2026-12-05.
 **Granskare:** granskningen är gjord med AI-verktyg och styrd av en person; ingen utomstående har granskat koden.
 **Granskningsmetod:** kodläsning + statisk sökning i källkod och bygge + automatiska prov i jsdom och ett röktest av
 det byggda verktyget i en riktig webbläsare (utan nätverk) med syntetiska testfiler. Vad som prövas automatiskt, vad
@@ -146,7 +146,7 @@ Lönen ska läsas in heltidsomräknad; omräkningen görs i lönesystemet, inte 
 
 ### 6.1 Ingen utgående trafik — exfiltreringsskydd ✔
 - **CSP (meta-tagg):** `default-src 'none'; script-src <per-script SHA-256-hashar>;
-  style-src 'unsafe-inline'; style-src-elem <SHA-256-hashar>; style-src-attr 'none';
+  style-src <SHA-256-hashar>; style-src-elem <SHA-256-hashar>; style-src-attr 'none';
   img-src data: blob:; font-src data:;
   connect-src 'none'; form-action 'none'; base-uri 'none';`
   → webbläsaren blockerar all utgående anslutning (`connect-src 'none'`) och
@@ -226,9 +226,9 @@ Lönen ska läsas in heltidsomräknad; omräkningen görs i lönesystemet, inte 
   **Spärren har inga undantag**, varken för nycklar eller för anropare. Den fångar också
   egenskapstilldelning (`localStorage.x = '…'`, `sessionStorage['x'] = '…'`). Fönstrets två lagringsobjekt är
   utbytta mot ombud som kastar vid varje tilldelning och egenskapsdefinition. Läsning, `removeItem` och
-  `clear` går vidare. Cookie-spärren har inga undantag. Utanför spärren står IndexedDB och Cache API. Där är
+  `clear` går vidare. Cookie-spärren har inga undantag, och `BroadcastChannel` blockeras på samma sätt i `installeraLagringsspar`. Utanför spärren står IndexedDB och Cache API. Där är
   skyddet att ingen kod använder dem: det prövas vid granskningen, och linten fäller ett direkt anrop i
-  verktygets egen kod (`eslint.config.js`; biblioteken i `vendor/` lintas inte). CSP:n stänger dem inte: inget direktiv i den
+  verktygets egen kod (`eslint.config.js`, som även förbjuder `BroadcastChannel`; biblioteken i `vendor/` lintas inte). CSP:n stänger dem inte: inget direktiv i den
   begränsar lagring i webbläsaren. Den hindrar inte att något lagras, men att det skickas ut (`connect-src 'none'`).
   Webbläsarröktestet prövar inte att de är tomma.
 - **Prövat i webbläsare:** skrivförsök med `setItem` och direkt tilldelning till localStorage och
@@ -463,7 +463,7 @@ där som en lista i avsnitt 4, under samma namn och med hur vart och ett är byg
   bedömningar i Regler & praxis**. Den innehåller också rapportmodellens diagram över grupper som bilder
   (`RM_DIAGRAM`, nedan). Filens metadata anger titel och "Öppen lönekartläggning" som
   skapare, inga namn. Demodata märks DEMODATA i både innehåll och filnamn.
-- **Demomärkning av övriga exporter:** varje fil får `DEMO_` i filnamnet, och innehållet
+- **Demomärkning av övriga exporter:** varje fil får `DEMO_` i filnamnet (även inuti ZIP-exporten), och innehållet
   börjar med märket DEMODATA: Excel-filernas första blad, CSV-filernas första rad, fotraden
   i diagrambilderna (också ZIP-filens), urklippet, rapportunderlagets block och utskriften av handlingsplanen och
   checklistan (`docs/utveckling/exporterna.md` §1). Provet för demomärket kräver att varje väg ut i källan har prövats.
@@ -520,7 +520,7 @@ där som en lista i avsnitt 4, under samma namn och med hur vart och ett är byg
   `=`, `+`, `-`, `@`, tabb eller vagnretur ett inledande `'`. Då kan en fientligt utformad lönefil
   inte få Excel att köra en formel. En tabb eller radbrytning i en cell blir mellanslag i urklippet, så att texten
   efter den inte börjar en ny cell förbi skyddet. Tal lämnas orörda; `.xlsx`-exporten skriver
-  text som textceller och berörs inte.
+  text som textceller och neutraliserar dessutom användarförfattade fritextfält (som handlingsplanens rader och kommentarer) med `neutraliseraCell`.
 - **Export-känslighetsnotis**: efter en sparad fil visas en påminnelse om
   förvaringsdisciplin (behörighetsstyrd disk, ej okrypterad e-post). Notisen säger att filen innehåller
   lönedata och ska hanteras som personuppgifter; den lovar inte att filen bara innehåller aggregat. Den visas efter
@@ -660,7 +660,7 @@ anger vilken version av verktyget den bygger på och verktygsfilens kontrollsumm
 organisationsfilen mot den publicerade versionen (beslut, ADR-49: filen kommer från systemförvaltaren internt). IT kan
 kontrollera den: utan blocket är filen byte för byte releasefilen och har kontrollsumman i `RELEASE.txt` (kommandona i
 `docs/anvandare/organisationspaket.md` avsnitt 3b; prövat i `tests/organisationsfil.test.js`). Flytten till en ny
-version läser ut paketet ur den gamla organisationsfilen, prövar det som vid inläsning och bakar in det oförändrat;
+version läser ut paketet ur den gamla organisationsfilen, prövar det som vid inläsning och serialiserar enbart de godkända, sanerade fälten (`byggPaket`) innan det bakas in;
 ingen lönefil behövs och ingen läses. Handläggaren kan granska och ladda ner det inbakade paketet; demoläget går före.
 Webbläsarröktestet öppnar en organisationsfil under CSP:n från `file://` och kräver noll överträdelser.
 
@@ -673,9 +673,9 @@ Skala: Sannolikhet/Konsekvens = Låg / Medel / Hög. Restrisk = efter åtgärd.
 | # | Risk | Sanno. | Konsek. | Åtgärd (i verktyget) | Restrisk |
 |---|---|---|---|---|---|
 | A1 | Exfiltrering av data via nätverk | Låg | Hög | CSP `connect-src 'none'` + 0 nätverksanrop + 0 externa resurser | **Låg** |
-| A2 | Spår kvar på disk (lagring) | Låg | Medel | Ingen kod eller inbyggt bibliotek skriver till lagringen (webbläsartestet kräver tom lagring); storage-tripwire som reserv, med kända luckor (§6.2); ingen IndexedDB/cache; rensningsknapp | **Låg** (OS-swap utanför kontroll; spärren hindrar inte en framtida kodändring som skriver utan `setItem`) |
+| A2 | Spår kvar på disk (lagring) | Låg | Medel | Ingen kod eller inbyggt bibliotek skriver till lagringen (webbläsartestet kräver tom lagring); storage-tripwire (inklusive `BroadcastChannel`) som reserv, med kända luckor (§6.2); ingen IndexedDB/cache; rensningsknapp | **Låg** (OS-swap utanför kontroll; spärren hindrar inte en framtida kodändring som skriver utan `setItem`) |
 | A3 | XSS via fientligt CSV-innehåll | Låg | Medel | Fyra lager: hash-baserad `script-src` (ADR-9) avvisar injicerade inline-`<script>` OCH inline-handlers — själva exekveringen blockeras; `esc()` (escapear `& < > " '`, säker i attributkontext); ingångssanering av tecken (`_stadaYrkesfalt` och `_normaliseraBas` tar bort `< > " ' &`; ingen namnmaskering, ADR-85); `connect-src 'none'` hindrar all exfiltrering. Regressionstester i `tests/inlasning.test.js`; live-verifierat (injicerad handler kördes ej). Escaping-vakten (`tests/escaping.test.js`) läser källkoden och kräver att varje värde i appens HTML-mallar och HTML-sänkor går genom `esc()` eller bevisas säkert (tal, termer, konstanter, dataflöde); det den inte kan bevisa står i en granskad undantagslista. Den täcker inte HTML som byggs på annat sätt än med mallsträngar och `+`, attributkontexten (citering, `href`) eller ändringar genom alias, och antar säkert i en krets i dataflödet. Termerna (ADR-74) som sätts in i texterna är fasta ord ur `src/lib/termer.js`, aldrig ur en inläst fil, och `skapaTermer` avvisar tecken som kan bilda markering | **Mycket låg** |
-| A4 | Sårbarhet i tredjepartsbibliotek | Medel | Medel | Lokalt buntade, fastställda versioner, SHA i bygget; CSP hindrar exfiltrering även vid kompromiss; veckovis sårbarhetsbevakning av biblioteken mot OSV i CI (`.github/workflows/sarbarheter.yml`), som bara täcker brister som förts in i databasen | **Låg–medel** |
+| A4 | Sårbarhet i tredjepartsbibliotek | Medel | Medel | Lokalt buntade, fastställda versioner (PapaParse 5.7.1 med CVE-2026-127056 åtgärdad, SheetJS CE 0.20.3, D3 7.9.2, JSZip 3.10.2), SHA i bygget; CSP hindrar exfiltrering även vid kompromiss; veckovis sårbarhetsbevakning av biblioteken mot OSV i CI (`.github/workflows/sarbarheter.yml`), som bara täcker brister som förts in i databasen (SheetJS `0.20.3` bevakas under `pkg:npm/xlsx`, som frystes vid `0.18.5`, och kräver därför manuell versionskontroll vid sidan av OSV) | **Låg–medel** |
 | A5 | Skadligt webbläsartillägg / komprometterad enhet läser DOM | Medel | Hög | Utanför verktygets kontroll | **Medel** (organisatorisk åtgärd, §8) |
 | A6 | Manipulerad/utbytt HTML-fil distribueras | Låg | Hög | Sigstore-signatur från release-arbetsflödet, verifieras med `cosign verify-blob` (`SECURITY.md`); SHA-256 i `RELEASE.txt` skyddar bara mot en skadad fil. En organisationsfil (§6.9) har en annan kontrollsumma än den publicerade versionen och bär ingen egen signatur: systemförvaltaren verifierar den nedladdade versionen och sprider organisationsfilen via en behörighetsstyrd intern yta, och IT kan kontrollera den genom att ta bort det inbakade blocket och jämföra resten med kontrollsumman i `RELEASE.txt` (`organisationspaket.md` avsnitt 3b); *Visa paketet* anger kontrollsumman för den verktygsfil den byggdes av, som en uppgift i filen, inte ett äkthetsbevis | **Låg** (kräver att signaturen verifieras och att organisationsfilen sprids internt) |
 | A7 | Formel i CSV-export körs i Excel (CSV-injektion via etikettnamn i lönefilen) | Låg | Medel | Textceller som börjar med `= + - @`, tabb eller vagnretur neutraliseras i CSV och urklipp (ADR-15); regressionstest i `tests/csv.test.js` | **Mycket låg** |
@@ -765,12 +765,13 @@ var skyddet är svagare än det kan se ut:
 Här står bara den senaste granskningen; varje ny granskning ersätter stycket om den förra. De tidigare står i
 git-historiken för den här filen.
 
-**Läsningen 2026-11-27** gick igenom koden rad för rad, område för område, och dokumenten mot koden. Den fann
-avvikelser mot skydden och mot dokumenten, och de rättades samma dag; där ett påstående i dokumentet gick längre än
-koden är påståendet rättat. Det som är känt och inte rättat står i `docs/utveckling/oppna-punkter.md`.
+**Läsningen 2026-12-05** granskade hela kodbasen, statistiken, inläsningen, säkerheten och dokumenten mot koden. Den fann
+konkreta buggar, kantfall och dokumentationsdrift samt uppgraderade PapaParse till 5.7.1, skärpte `style-src`-CSP:n,
+utökade lagringsspärren med `BroadcastChannel` och lade till skydd i inläsning, statistik och exporter; där ett
+påstående i dokumentet skilde sig från koden har båda synkats. Det som är känt och kvarstår står i `docs/utveckling/oppna-punkter.md`.
 
-Testsviten och röktestet i Chromium och Firefox kördes mot bygget. Inte prövat i den här granskningen: röktestet i
-WebKit (det körs i CI), de påståenden som bara bygger på kodläsning, och exporterna öppnade i Word, Excel och en
+Testsviten och röktestet i Chromium kördes mot bygget. Inte prövat i den här granskningen: röktestet i
+Firefox och WebKit (körs i CI), de påståenden som bara bygger på kodläsning, och exporterna öppnade i Word, Excel och en
 PDF-läsare.
 
 | Kontroll | Metod | Resultat |

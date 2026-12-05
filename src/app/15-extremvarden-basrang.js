@@ -10,7 +10,7 @@ import { hamtaData, state } from './12-tillstand.js';
 
 // ---- Outliers-detektor (rad-nivå) ----
 /**
- * Löner som ligger ovanligt långt från sitt BAS-intervalls medel på log-skala (extremvarden i src/lib/osakerhet.js):
+ * Löner som ligger ovanligt långt från övriga i BAS-gruppens medel på log-skala (extremvarden i src/lib/osakerhet.js):
  * |z| ≥ threshold flaggas för manuell granskning (kan vara felinmatning). BAS-intervall under statGolv() bedöms inte.
  * @param {number} [threshold=3] - Z-tröskel.
  * @returns {Array<Object>} Outlier-rader sorterade på |Z| desc.
@@ -38,7 +38,7 @@ export function ritaExtremvarden() {
         <thead><tr>
             <th>Rad</th><th>BAS</th><th>${stor(T.enhet.en)}</th><th>Kön</th><th class="t-hoger">Ålder</th>
             <th class="t-hoger">Lön</th><th class="t-hoger">BAS-median</th>
-            <th class="t-hoger">Diff %</th><th class="t-hoger">Avvikelse (sd)</th><th>Bedömning</th>
+            <th class="t-hoger">Skillnad %</th><th class="t-hoger">Avvikelse (standardavvikelser)</th><th>Bedömning</th>
         </tr></thead>
         <tbody>
             ${outs.map(o => {
@@ -64,7 +64,7 @@ export function ritaExtremvarden() {
         </tbody>
     </table></div>
     <p class="text-dampad-xs lh-1_5 marg-t-10">
-        <strong>Tolkning:</strong> en avvikelse på minst ${threshold} betyder att personens lön ligger minst ${threshold} standardavvikelser från BAS-gruppens log-medellön. Negativa värden = lön betydligt under gruppen, positiva = betydligt över. Granska för att avgöra om det är registerfel, sakligt motiverat eller faktisk avvikelse.
+        <strong>Tolkning:</strong> en avvikelse på minst ${threshold} betyder att personens lön ligger minst ${threshold} standardavvikelser från övriga i BAS-gruppens log-medellön. Negativa värden = lön betydligt under gruppen, positiva = betydligt över. Granska för att avgöra om det är registerfel, sakligt motiverat eller faktisk avvikelse.
     </p>`;
 }
 

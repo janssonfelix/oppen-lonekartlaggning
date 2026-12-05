@@ -77,6 +77,23 @@ describe('bedomSkillnad: en grupp mot slumpens gränser', () => {
         const kv = loner(25, 97000, 0.1), ma = loner(25, 100000, 0.1);
         expect(slumpensGranser(kv, ma)).toEqual(slumpensGranser(kv, ma));
     });
+    it('stor grupp med MAD = 0 (över hälften på samma tariff) faller tillbaka på omkastningsGranser', () => {
+        // 160 kvinnor och 160 män: 90 av varje på 30 000, övriga spridda (så MAD = 0, men spridning finns).
+        const kv = [...Array(90).fill(30000), ...loner(70, 32000, 0.2)];
+        const ma = [...Array(90).fill(30000), ...loner(70, 32000, 0.2)];
+        expect(slumpensGranser(kv, ma)).toEqual(omkastningsGranser(kv, ma));
+    });
+    it('bedomSkillnad filtrerar bort löner <= 0 före längdkontrollen och slumpensGranser', () => {
+        const kv = [...loner(8, 30000, 0.05), 0, -500, 0];
+        const ma = loner(12, 35000, 0.05);
+        // Bara 8 positiva kvinnor < golv 10 → ejbedomd trots 11 rader totalt.
+        expect(bedomSkillnad(kv, ma, { golv: 10 }).niva).toBe('ejbedomd');
+        // Med 10 positiva kvinnor + ogiltiga löner räknas bara de positiva i gränserna.
+        const kv10 = [...loner(10, 30000, 0.05), 0, -100];
+        const medOgiltiga = bedomSkillnad(kv10, ma, { golv: 10 });
+        const utanOgiltiga = bedomSkillnad(kv10.filter(v => v > 0), ma, { golv: 10 });
+        expect(medOgiltiga).toEqual(utanOgiltiga);
+    });
 });
 
 // Referensen: den tidigare omkastningen, som flyttade lönerna och tog medianen med quickselect på kopior, med

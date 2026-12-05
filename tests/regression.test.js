@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { anpassaOLS as fitOLSRef } from '../src/lib/stat.js';
+import { anpassaOLS as fitOLSRef, pVardeTvasidigt, tKvantil } from '../src/lib/stat.js';
 import { stegvisGap, kvantilregression, FORKLARINGSMODELL_STANDARD, TILLFOR_GRANS_PP,
     normaliseraForklaringsmodell, forklaringsmodellArStandard, modellFras, modellBeskrivning, modellVariabler,
     variabelTillfor, gapPerBas, blinderOaxaca, kvantilDesign, kvantilregressionAllaTau, harAlderIRader, huvudregression,
@@ -246,6 +246,11 @@ describe('[B3.5] kvantilregressionAllaTau på indikatormodellen (ADR-63)', () =>
         const q = kvantilregressionAllaTau(fx.rows.map(r => ({ ...r })));
         for (const r of ickeTom(q.results)) expect(r.konPct).toBe(pct(kvantilregression(d.X, d.y, r.tau).beta[1]));
     });
+    it('returnerar null när X är tom eller saknar kolumner', () => {
+        expect(kvantilregression([], [])).toBeNull();
+        expect(kvantilregression([], [], 0.5)).toBeNull();
+        expect(kvantilregression([[]], [1], 0.5)).toBeNull();
+    });
     it('konvergerat: hela β mot toleransen i lib, könskoefficienten för kortet', () => {
         const d = kvantilDesign(fx.rows.map(r => ({ ...r })), FORKLARINGSMODELL_STANDARD);
         // Vid τ = 0,9 kryper intercept och BAS-indikatorer vid varvtaket, men könskoefficienten står still.
@@ -412,5 +417,100 @@ describe('Blinder-Oaxaca i verktygets tecken: kvinnor mot män', () => {
         expect(bo.andelForklarad + bo.andelOforklarad).toBeCloseTo(100, 9);
         expect(bo.andelOforklarad).toBeLessThan(0);
         expect(bo).not.toHaveProperty('endowmentPct');
+    });
+    it('när kvinnor och män har exakt samma lön blir andelForklarad och andelOforklarad null', () => {
+        const samma = [];
+        for (const bas of ['A', 'B']) {
+            for (let i = 0; i < 15; i++) {
+                const alder = 28 + (i % 15);
+                const lon = (bas === 'A' ? 30000 : 38000) * Math.exp(0.008 * (alder - 35) + ((i % 5) - 2) * 0.005);
+                samma.push({ bas, kon: 'kvinna', alder, lon });
+                samma.push({ bas, kon: 'man', alder, lon });
+            }
+        }
+        const bo = blinderOaxaca(samma, { golv: 10 });
+        expect(bo).not.toBeNull();
+        expect(bo.rawGapPct).toBeCloseTo(0, 9);
+        expect(bo.andelForklarad).toBeNull();
+        expect(bo.andelOforklarad).toBeNull();
+    });
+});
+
+describe('explainedShare vid teckenbyte och _regInomYrkesgrupp mot full design', () => {
+    it('explainedShare bevarar tecken och blir över 100 % när kontrollvariablerna vänder gapets tecken', () => {
+        const rader = [];
+        const lagg = (bas, kon, n, basLon) => {
+            for (let i = 0; i < n; i++) {
+                const alder = 28 + (i % 12);
+                const lon = basLon * (kon === 'kvinna' ? 1.03 : 1.0) * Math.exp(0.004 * (alder - 33) + ((i % 5) - 2) * 0.003);
+                rader.push({ bas, kon, alder, lon, aid: `${bas}1`, yrke: `${bas}1 Yrke` });
+            }
+        };
+        // Kvinnor dominerar lägre BAS A och tjänar 3 % mer inom varje BAS → råa skillnaden negativ, justerad positiv.
+        lagg('A', 'kvinna', 20, 28000);
+        lagg('A', 'man', 5, 28000);
+        lagg('B', 'kvinna', 5, 42000);
+        lagg('B', 'man', 20, 42000);
+        const res = huvudregression(rader, { modell: { bas: true, alder: true, yrkesgrupp: false }, kInstalld: 10, golv: 10 });
+        expect(res.error).toBeUndefined();
+        const first = res.sequential[0].gapPct;
+        const last = res.sequential[res.sequential.length - 2].gapPct;   // sista OLS-steget före + Yrkesgrupp
+        expect(first).toBeLessThan(-0.1);
+        expect(last).toBeGreaterThan(0);
+        expect(res.explainedShare).toBeGreaterThan(100);
+        expect(res.explainedShare).toBeCloseTo(((first - last) / first) * 100, 10);
+    });
+
+    it('huvudregression med yrkesgrupp: true ger samma tal och intervall som anpassaOLS med fulla gruppindikatorer', () => {
+        const rader = [];
+        const grupper = [
+            { bas: 'A', aid: '101', basLon: 29000, nKv: 6, nMa: 5 },
+            { bas: 'A', aid: '102', basLon: 32000, nKv: 5, nMa: 6 },
+            { bas: 'B', aid: '201', basLon: 36000, nKv: 6, nMa: 5 },
+            { bas: 'C', aid: '301', basLon: 41000, nKv: 5, nMa: 6 },
+        ];
+        let radIdx = 0;
+        for (const g of grupper) {
+            for (let i = 0; i < g.nKv + g.nMa; i++) {
+                const kv = i < g.nKv;
+                const alder = 26 + ((radIdx * 5) % 35);
+                const brus = ((radIdx * 7) % 11 - 5) * 0.008;
+                const lon = g.basLon * Math.exp((kv ? -0.06 : 0) + 0.005 * (alder - 40) + brus);
+                rader.push({ bas: g.bas, aid: g.aid, yrke: `${g.aid} Yrke`, kon: kv ? 'kvinna' : 'man', alder, lon });
+                radIdx++;
+            }
+        }
+        const res = huvudregression(rader, { modell: { bas: true, alder: true, yrkesgrupp: true }, kInstalld: 10, golv: 5 });
+        expect(res.error).toBeUndefined();
+        expect(res.modell.yrkesgrupp).toBe(true);
+
+        // Full designmatris med intercept + kön + centrerad ålder + en indikator per AID×BAS-grupp utom den första.
+        const ageMean = rader.reduce((s, d) => s + d.alder, 0) / rader.length;
+        const nycklar = [...new Set(rader.map(d => `${d.aid}|${d.bas}`))].sort();
+        const gruppInd = nycklar.slice(1);
+        const Xfull = rader.map(d => [
+            1,
+            d.kon === 'kvinna' ? 1 : 0,
+            d.alder - ageMean,
+            ...gruppInd.map(ny => (`${d.aid}|${d.bas}` === ny ? 1 : 0))
+        ]);
+        const yFull = rader.map(d => Math.log(d.lon));
+        const full = fitOLSRef(Xfull, yFull);
+        expect(full).not.toBeNull();
+
+        const b = full.beta[1];
+        const seR = Math.sqrt(full.vcovHC3[1][1]);
+        const seC = Math.sqrt(full.vcovClassic[1][1]);
+        const tq = tKvantil(0.975, full.n - full.k);
+        expect(res.n).toBe(full.n);
+        expect(res.k).toBe(full.k);
+        expect(res.konPct).toBeCloseTo((Math.exp(b) - 1) * 100, 9);
+        expect(res.pValue).toBeCloseTo(pVardeTvasidigt(b / seR, full.n, full.k), 9);
+        expect(res.R2).toBeCloseTo(full.R2, 9);
+        expect(res.adjR2).toBeCloseTo(full.adjR2, 9);
+        expect(res.konPctLow).toBeCloseTo((Math.exp(b - tq * seR) - 1) * 100, 9);
+        expect(res.konPctHigh).toBeCloseTo((Math.exp(b + tq * seR) - 1) * 100, 9);
+        expect(res.konPctLowClassical).toBeCloseTo((Math.exp(b - tq * seC) - 1) * 100, 9);
+        expect(res.konPctHighClassical).toBeCloseTo((Math.exp(b + tq * seC) - 1) * 100, 9);
     });
 });

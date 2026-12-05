@@ -12,7 +12,7 @@ import { STANDARDTERMER as T, stor, adjektiv, ordForAntal } from './termer.js';
 
 
 const RESTKOD_GRANS = 10;      // % av personerna
-const SPRIDNING_GRANS = 1.6;   // P90/P10
+const SPRIDNING_GRANS = 1.6;   // kvot P90 / P10 (årsbokslutet använder i stället (P90 − P10) / median)
 
 const pers = n => `${n} ${n === 1 ? 'person' : 'personer'}`;
 

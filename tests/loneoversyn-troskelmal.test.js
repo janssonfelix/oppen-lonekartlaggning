@@ -12,6 +12,7 @@ import {
     likalonslyftForMal, troskelmalKonstanter,
     TROSKELMAL_STANDARD_PCT, TROSKELMAL_MAX_LYFT_PCT, TROSKELMAL_VARV, TROSKELMAL_SIGNIFIKANS_P
 } from '../src/lib/loneoversyn.js';
+import { pVardeTvasidigt, tKvantil } from '../src/lib/stat.js';
 
 const TOL = TROSKELMAL_MAX_LYFT_PCT / 2 ** TROSKELMAL_VARV;
 
@@ -112,9 +113,27 @@ describe('likalonslyftForMal: målet inte signifikant', () => {
         const svar = likalonslyftForMal(underlag(100, 110), { signifikans: true, skatta: stubbe(() => null).skatta });
         expect(svar.status).toBe('redan');
     });
-    it('p exakt 0,05 är signifikant; målet i procent spelar ingen roll i läget', () => {
-        const svar = likalonslyftForMal(underlag(100, 110), { signifikans: true, malPct: 50, skatta: stubbe(() => 0.05).skatta });
+    it('p exakt 0,05 är signifikant så länge skillnaden är negativ; målet i procent spelar ingen roll i läget', () => {
+        // 50 mot 110 når aldrig 0 % inom +40 %, så konPct förblir negativt och p = 0,05 räcker inte.
+        const svar = likalonslyftForMal(underlag(50, 110), { signifikans: true, malPct: 50, skatta: stubbe(() => 0.05).skatta });
         expect(svar.status).toBe('utomRackhall');
+        // 100 mot 110 når konPct >= 0 vid +10 %, då finns ingen negativ skillnad kvar.
+        const noll = likalonslyftForMal(underlag(100, 110), { signifikans: true, skatta: stubbe(() => 0.05).skatta });
+        expect(noll.status).toBe('hittat');
+        expect(noll.lyftPct).toBeCloseTo(10, 4);
+    });
+    it('tvåsidig t-statistika där p sjunker mot 0 igen vid +40 %: hittar lyftet där p först passerar 0,05', () => {
+        const se = 0.025, df = 100;
+        const pForT = konPct => pVardeTvasidigt((konPct / 100) / se, df + 2, 2);
+        // Vid +40 % blir konPct = 140/110 − 1 = +27,3 % (t ≈ 10,9, p ≪ 0,05), men skillnaden är inte längre negativ.
+        expect(pForT((140 / 110 - 1) * 100)).toBeLessThan(TROSKELMAL_SIGNIFIKANS_P);
+        const svar = likalonslyftForMal(underlag(100, 110), { signifikans: true, skatta: stubbe(pForT).skatta });
+        const vantadKon = -tKvantil(0.975, df) * se;
+        const vantadLyft = (110 * (1 + vantadKon) / 100 - 1) * 100;
+        expect(svar.status).toBe('hittat');
+        expect(svar.lyftPct).toBeGreaterThanOrEqual(vantadLyft - 1e-9);
+        expect(svar.lyftPct - vantadLyft).toBeLessThanOrEqual(TOL + 1e-9);
+        expect(svar.resultat.pValue).toBeGreaterThan(TROSKELMAL_SIGNIFIKANS_P);
     });
 });
 

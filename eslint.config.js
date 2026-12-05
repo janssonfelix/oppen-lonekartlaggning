@@ -15,26 +15,40 @@ const browserLibs = {
 
 // Skydden S1 och S2 (docs/utveckling/skydd.md): appens kod och lib-modulerna använder inga nät-API och ingen
 // lagring utanför lagringsspärren. Spärren i src/app/00-sakerhet-och-uppstart.js rör localStorage,
-// sessionStorage och document.cookie avsiktligt; de förbjuds därför inte här. Linten ser bara direkta anrop
-// med de här namnen, och tredjepartsbiblioteken i vendor/ lintas inte.
+// sessionStorage, document.cookie och BroadcastChannel avsiktligt; localStorage/sessionStorage/cookie förbjuds inte
+// här och BroadcastChannel undantas i filens egen regelpost. Linten ser bara direkta anrop med de här namnen, och
+// tredjepartsbiblioteken i vendor/ lintas inte.
 const S1 = 'S1 i docs/utveckling/skydd.md: verktyget gör inga nätverksanrop.';
 const S2 = 'S2 i docs/utveckling/skydd.md: verktyget sparar ingenting i webbläsarens lagring.';
-const natOchLagring = {
-    'no-restricted-globals': ['error',
-        ...['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].map(name => ({ name, message: S1 })),
-        ...['indexedDB', 'caches'].map(name => ({ name, message: S2 }))
-    ],
-    'no-restricted-properties': ['error',
-        { object: 'navigator', property: 'sendBeacon', message: S1 },
-        ...['fetch', 'XMLHttpRequest', 'WebSocket'].map(property => ({ object: 'window', property, message: S1 })),
-        ...['indexedDB', 'caches'].map(property => ({ object: 'window', property, message: S2 })),
-        { object: 'self', property: 'fetch', message: S1 },
-        { object: 'globalThis', property: 'fetch', message: S1 }
-    ],
-    'no-restricted-syntax': ['error', {
-        selector: 'NewExpression[callee.name=/^(Shared)?Worker$/]',
-        message: 'ADR-1 och S2 i docs/utveckling/skydd.md: ingen arbetstråd; en arbetstråd står utanför lagringsspärren.'
-    }]
+const skapaNatOchLagring = (medBroadcastChannel = true) => {
+    const lagringsGlobaler = medBroadcastChannel ? ['indexedDB', 'caches', 'BroadcastChannel'] : ['indexedDB', 'caches'];
+    return {
+        'no-restricted-globals': ['error',
+            ...['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].map(name => ({ name, message: S1 })),
+            ...lagringsGlobaler.map(name => ({ name, message: S2 }))
+        ],
+        'no-restricted-properties': ['error',
+            { object: 'navigator', property: 'sendBeacon', message: S1 },
+            ...['fetch', 'XMLHttpRequest', 'WebSocket'].map(property => ({ object: 'window', property, message: S1 })),
+            ...lagringsGlobaler.map(property => ({ object: 'window', property, message: S2 })),
+            { object: 'self', property: 'fetch', message: S1 },
+            { object: 'globalThis', property: 'fetch', message: S1 }
+        ],
+        'no-restricted-syntax': ['error', {
+            selector: 'NewExpression[callee.name=/^(Shared)?Worker$/]',
+            message: 'ADR-1 och S2 i docs/utveckling/skydd.md: ingen arbetstråd; en arbetstråd står utanför lagringsspärren.'
+        }]
+    };
+};
+const natOchLagring = skapaNatOchLagring(true);
+
+const buggfangare = {
+    'no-constant-condition': ['error', { checkLoops: false }],
+    'no-dupe-keys': 'error',
+    'no-unreachable': 'error',
+    'no-fallthrough': 'error',
+    'use-isnan': 'error',
+    'valid-typeof': 'error'
 };
 
 export default [
@@ -57,18 +71,18 @@ export default [
         rules: {
             'no-undef': 'error',
             'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
-            'no-constant-condition': ['error', { checkLoops: false }],
-            'no-dupe-keys': 'error',
-            'no-unreachable': 'error',
-            'no-fallthrough': 'error',
-            'use-isnan': 'error',
-            'valid-typeof': 'error',
+            ...buggfangare,
             'eqeqeq': ['error', 'always', { null: 'ignore' }],
             'no-var': 'error',
             'prefer-const': 'warn',
             'no-trailing-spaces': 'warn',
             ...natOchLagring
         }
+    },
+    {
+        // Runtime-spärren på BroadcastChannel installeras här; övriga nät- och lagrings-API är fortsatt förbjudna.
+        files: ['src/app/00-sakerhet-och-uppstart.js'],
+        rules: skapaNatOchLagring(false)
     },
     {
         files: ['src/lib/**/*.js'],
@@ -81,6 +95,7 @@ export default [
         rules: {
             'no-undef': 'error',
             'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
+            ...buggfangare,
             'eqeqeq': ['error', 'always', { null: 'ignore' }],
             'no-var': 'error',
             'prefer-const': 'warn',
@@ -98,6 +113,7 @@ export default [
         rules: {
             'no-undef': 'error',
             'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
+            ...buggfangare,
             'eqeqeq': ['error', 'always', { null: 'ignore' }],
             'no-var': 'error',
             'prefer-const': 'warn'

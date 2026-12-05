@@ -182,7 +182,7 @@ det samlade påslaget, kostnaden över perioden och den råa skillnaden. Påslag
 (huvudregressionen) når målet:
 
 - antingen att skillnaden är minst −mål (standard 5 %; målet 0 % betyder att skillnaden är minst 0),
-- eller, när användaren väljer det, att skillnaden inte är signifikant: p över 0,05 eller inget p.
+- eller, när användaren väljer det, att en negativ skillnad upphör att vara signifikant: p över 0,05, inget p eller att skillnaden är minst 0.
 
 Sökningen är en halvering i intervallet 0–40 % i 22 varv; svaret är intervallets övre gräns, där målet är nått.
 Är målet redan nått, går regressionen inte att skatta eller räcker inte 40 %, sägs det i stället.
