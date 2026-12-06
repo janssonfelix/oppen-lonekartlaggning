@@ -1,11 +1,11 @@
 Oppen lonekartlaggning - Release report
 ======================================
 
-Version:    2026.11.25
-Build:      2026-11-25
+Version:    2026.12.06
+Build:      2026-12-06
 Output:     oppen-lonekartlaggning.html
 Size:       2.88 MB (3019380 bytes)
-SHA-256:    2f71be3707539a7d6bb3485544369da04c382370551c878f17252d5d3b9293c6
+SHA-256:    4e27e0e30dca3947d1df0f93597ad86c9b2639d6d1c74b3c3eec9d851700722d
 
 Sources (storlek post-minify):
   - style.css (minified)          119.9 KB

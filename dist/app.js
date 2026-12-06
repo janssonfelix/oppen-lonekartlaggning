@@ -9812,8 +9812,8 @@ var RENSA_OVRIGT = [
 ];
 
 // src/app/08-version.js
-var APP_VERSION = "2026.11.25";
-var APP_BYGGDATUM = "2026-11-25";
+var APP_VERSION = "2026.12.06";
+var APP_BYGGDATUM = "2026-12-06";
 
 // src/app/11-diagramexport.js
 function markeraUtanExport(el, skal) {

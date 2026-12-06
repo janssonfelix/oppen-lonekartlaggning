@@ -1,7 +1,7 @@
 # Risk- och sårbarhetsanalys (dataskydd och informationssäkerhet) — Öppen lönekartläggning
 
-**Bygge:** `2026.11.25` · **Artefakt-SHA-256:** `7b587eeaaab3eb9d9c495950bf0cc2d8cfbcd90d1e37fcc99ef116688a6f3472` (se `dist/RELEASE.txt`).
-**Granskningsdatum:** 2026-12-05.
+**Bygge:** `2026.12.06` · **Artefakt-SHA-256:** `4e27e0e30dca3947d1df0f93597ad86c9b2639d6d1c74b3c3eec9d851700722d` (se `dist/RELEASE.txt`).
+**Granskningsdatum:** 2026-12-06.
 **Granskare:** granskningen är gjord med AI-verktyg och styrd av en person; ingen utomstående har granskat koden.
 **Granskningsmetod:** kodläsning + statisk sökning i källkod och bygge + automatiska prov i jsdom och ett röktest av
 det byggda verktyget i en riktig webbläsare (utan nätverk) med syntetiska testfiler. Vad som prövas automatiskt, vad
