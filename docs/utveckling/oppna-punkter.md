@@ -51,9 +51,6 @@ beslutades står i referensen för området eller i beslutsloggen. Syfte och avg
     sämre. I1–I1b och I6 har redan sina regler i Node (`vymodeller.test.js`, `figur.test.js`), och jsdom prövar
     kopplingen; att pröva I6 för ett diagram i stället för fem sparar omkring 24 s processortid, omkring 1 % av sviten.
 
-30. **Genomgången (`site/genomgang.html`) byggs ur en mall utanför repot.** En rättning i den incheckade filen skrivs
-    över vid nästa bygge om mallen inte rättas.
-
 **Efter bytet till AID:s ord (ADR-74, 2026-11-15):**
 26. **Utseendet med de nya orden är prövat i webbläsare och LibreOffice, inte i Word och Excel.** Mot bygget före
     bytet, med demodatan och det stora demot, hamnar ingen diagramtext utanför eller ovanpå annan text, och ingen flik

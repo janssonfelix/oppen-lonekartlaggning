@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <!-- SPDX-License-Identifier: MIT — Copyright 2026 Felix Jansson -->
 <!-- Bildspel för genomgång med nya användare. Mallen: varje src="bild:…" fylls med en skärmbild ur det riktiga
-     bygget i demoläge av privat/marknad/verktyg/genomgang.mjs, som skriver site/genomgang.html. Den publiceras
-     på demosidan bredvid verktyget, så länkarna till demot är relativa.
-     Bläddra med piltangenterna, mellanslag eller klick. N visar talarens anteckningar, F helskärm. -->
+     bygget i demoläge, och skriver site/genomgang.html. Den publiceras på demosidan bredvid verktyget, så
+     länkarna till demot är relativa.
+     Bläddra med piltangenterna, mellanslag, svep eller knappar. N visar talarens anteckningar, F helskärm. -->
 <html lang="sv">
 <head>
 <meta charset="UTF-8">
@@ -518,13 +518,13 @@
 </section>
 
 </div>
+<div id="framsteg"></div>
+<div id="anteckningar"></div>
 <nav id="mobil-nav" aria-label="Bläddra i bildspelet">
     <button type="button" id="mobil-fore">← Föregående</button>
     <span id="mobil-raknare">1 / 1</span>
     <button type="button" id="mobil-nasta">Nästa →</button>
 </nav>
-<div id="framsteg"></div>
-<div id="anteckningar"></div>
 <script>
     const bilder = [...document.querySelectorAll('.bild')];
     const scen = document.getElementById('scen');

@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MIT — Copyright 2026 Felix Jansson -->
+<!-- Bildspel för genomgång med nya användare. Mallen: varje src="bild:…" fylls med en skärmbild ur det riktiga
+     bygget i demoläge, och skriver site/genomgang.html. Den publiceras på demosidan bredvid verktyget, så
+     länkarna till demot är relativa.
+     Bläddra med piltangenterna, mellanslag, svep eller knappar. N visar talarens anteckningar, F helskärm. -->
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none';">
+<title>Öppen lönekartläggning – genomgång</title>
+<style>
+    :root {
+        --bg: #0f172a; --yta: #ffffff; --text: #1e293b; --dampad: #475569; --primar: #1d4ed8; --mork: #1e3a8a;
+        --kant: #e2e8f0; --kvinna: #7b3f8c; --man: #5d7c2a; --notis: #fffbeb; --notis-kant: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); }
+    /* Varje bild är 1600 × 900 och skalas till fönstret. */
+    #scen { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform-origin: 0 0; }
+    .bild { position: absolute; inset: 0; background: var(--yta); display: none; padding: 64px 80px 72px;
+        flex-direction: column; overflow: hidden; }
+    .bild.aktiv { display: flex; }
+    h1 { font-size: 72px; line-height: 1.1; margin: 0 0 24px; letter-spacing: -0.5px; }
+    h2 { font-size: 46px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.3px; }
+    .bild a { color: var(--primar); }
+    .titel a { color: #fff; font-weight: 600; }
+    .fraga { font-size: 24px; color: var(--primar); font-weight: 600; margin: 0 0 6px; text-transform: none; }
+    .ingress { font-size: 27px; line-height: 1.45; color: var(--dampad); margin: 0 0 28px; max-width: 1300px; }
+    ul, ol { font-size: 27px; line-height: 1.45; margin: 0; padding-left: 1.2em; }
+    li { margin: 0 0 14px; }
+    li b { color: var(--text); }
+    .grid { display: grid; grid-template-columns: 480px 1fr; gap: 48px; flex: 1; min-height: 0; align-items: center; }
+    .grid ul, .grid ol { font-size: 24px; }
+    .grid .ingress { font-size: 24px; }
+    /* Breda diagram: diagrammet överst på hela bredden, punkterna i spalter under. */
+    .grid.lodrat { grid-template-columns: 1fr; grid-template-rows: 1fr auto; gap: 28px; align-items: stretch; }
+    .grid.lodrat .figur { order: -1; }
+    .grid.lodrat ul { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 40px; padding: 0; list-style: none; font-size: 22px; }
+    .grid.lodrat li { margin: 0; padding-left: 16px; border-left: 4px solid var(--primar); }
+    .figur { min-height: 0; height: 100%; display: flex; align-items: center; justify-content: center; }
+    .figur img { max-width: 100%; max-height: 100%; object-fit: contain; border: 1px solid var(--kant);
+        border-radius: 12px; box-shadow: 0 6px 28px rgba(15, 23, 42, .12); background: #fff; }
+    .figur.tva { flex-direction: column; gap: 18px; }
+    .figur.tva img { max-height: calc(50% - 9px); }
+    .skarm { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+    .skarm img { max-width: 100%; max-height: 100%; border-radius: 12px; border: 1px solid var(--kant);
+        box-shadow: 0 6px 28px rgba(15, 23, 42, .16); }
+    .titel, .avdelare { background: linear-gradient(135deg, var(--mork), var(--primar)); color: #fff; justify-content: center; }
+    .titel .ingress, .avdelare .ingress { color: rgba(255, 255, 255, .88); }
+    .titel .liten { font-size: 22px; opacity: .75; margin-top: 40px; }
+    .avdelare .steg { font-size: 26px; font-weight: 700; opacity: .8; margin: 0 0 12px; letter-spacing: 1px; }
+    .steg4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin-top: 12px; }
+    .steg4 > div { border: 1px solid var(--kant); border-radius: 12px; padding: 24px 24px 18px; background: #f8fafc; }
+    .steg4 h3 { color: var(--primar); }
+    .steg4 h3 { font-size: 30px; margin: 0 0 12px; }
+    .steg4 p { font-size: 21px; line-height: 1.45; margin: 0 0 10px; color: var(--dampad); }
+    .steg4 .flikar { font-size: 19px; color: var(--primar); font-weight: 600; }
+    .tre { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 8px; }
+    .tre > div { background: #f8fafc; border: 1px solid var(--kant); border-radius: 12px; padding: 28px; }
+    .tre h3 { font-size: 28px; margin: 0 0 10px; }
+    .tre p { font-size: 22px; line-height: 1.45; margin: 0; color: var(--dampad); }
+    .notis { background: var(--notis); border: 1px solid var(--notis-kant); border-radius: 8px;
+        padding: 14px 20px; font-size: 22px; line-height: 1.4; margin-top: 18px; }
+    .kv { color: var(--kvinna); font-weight: 700; } .m { color: var(--man); font-weight: 700; }
+    kbd { font: 600 0.85em ui-monospace, Consolas, monospace; border: 1px solid var(--kant); border-bottom-width: 3px;
+        border-radius: 6px; padding: 1px 8px; background: #f8fafc; color: var(--text); }
+    .sidfot { position: absolute; left: 80px; right: 80px; bottom: 24px; display: flex; justify-content: space-between;
+        font-size: 17px; color: #64748b; }
+    .titel .sidfot, .avdelare .sidfot { color: rgba(255, 255, 255, .6); }
+    #framsteg { position: fixed; left: 0; bottom: 0; height: 4px; background: #60a5fa; transition: width .25s; }
+    .anteckning { display: none; }
+    #anteckningar { position: fixed; left: 0; right: 0; bottom: 0; max-height: 34vh; overflow: auto; display: none;
+        background: rgba(15, 23, 42, .95); color: #e2e8f0; font-size: 18px; line-height: 1.5; padding: 16px 28px 20px; }
+    body.visa-anteckningar #anteckningar { display: block; }
+    #mobil-nav { display: none; }
+    @media (max-width: 820px) {
+        html, body { height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto; background: var(--yta); }
+        #scen { position: static; left: auto; top: auto; width: 100%; height: auto; transform: none !important; }
+        .bild { position: relative; inset: auto; min-height: 100dvh; padding: 24px 20px 88px; overflow: visible; }
+        .bild.titel, .bild.avdelare { justify-content: flex-start; padding-top: 48px; }
+        h1 { font-size: 30px; margin-bottom: 14px; }
+        h2 { font-size: 22px; margin-bottom: 8px; }
+        .fraga { font-size: 14px; }
+        .ingress, ul, ol { font-size: 16px; line-height: 1.5; margin-bottom: 16px; }
+        li { margin-bottom: 10px; }
+        .grid { display: flex; flex-direction: column; gap: 18px; align-items: stretch; }
+        .grid ul, .grid ol, .grid .ingress { font-size: 16px; }
+        .grid.lodrat { display: flex; flex-direction: column; gap: 16px; }
+        .grid.lodrat ul { grid-auto-flow: row; grid-template-columns: 1fr; gap: 12px; font-size: 15px; }
+        .figur, .skarm { height: auto; width: 100%; }
+        .figur img, .skarm img { width: 100%; height: auto; max-height: none; border-radius: 8px; }
+        .figur.tva img { max-height: none; }
+        .steg4, .tre { grid-template-columns: 1fr; gap: 12px; }
+        .steg4 > div, .tre > div { padding: 16px; }
+        .steg4 h3, .tre h3 { font-size: 18px; margin-bottom: 6px; }
+        .steg4 p, .tre p, .steg4 .flikar { font-size: 15px; }
+        .notis { font-size: 15px; padding: 12px 14px; }
+        .titel .liten { font-size: 14px; margin-top: 20px; }
+        .avdelare .steg { font-size: 16px; }
+        .sidfot { position: static; margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--kant); font-size: 13px; }
+        .titel .sidfot, .avdelare .sidfot { border-top-color: rgba(255, 255, 255, .25); }
+        #framsteg { bottom: 58px; }
+        #mobil-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex;
+            align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px;
+            background: rgba(15, 23, 42, .96); color: #fff; border-top: 1px solid #334155; }
+        #mobil-nav button { min-height: 42px; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569;
+            background: #1e293b; color: #fff; font: 600 15px/1 system-ui, sans-serif; cursor: pointer; }
+        #mobil-nav button:disabled { opacity: .4; cursor: default; }
+        #mobil-raknare { font-size: 14px; font-weight: 600; color: #cbd5e1; }
+    }
+    @media print {
+        html, body { overflow: visible; height: auto; background: #fff; }
+        #scen { position: static; transform: none !important; }
+        .bild { display: flex !important; position: relative; page-break-after: always; width: 1600px; height: 900px; }
+        #framsteg, #anteckningar { display: none !important; }
+    }
+    @page { size: 1600px 900px; margin: 0; }
+</style>
+</head>
+<body>
+<div id="scen">
+
+<!-- 1 -->
+<section class="bild titel">
+    <h1>Öppen lönekartläggning</h1>
+    <p class="ingress">En genomgång för nya användare: hur verktyget är uppbyggt, de viktigaste funktionerna och hur du läser diagrammen.</p>
+    <p class="ingress">Allt du ser här är påhittad demodata. <a href="oppen-lonekartlaggning.html?demo=stor">Prova själv med demot</a>.</p>
+    <p class="liten">Bläddra med <kbd>→</kbd> och <kbd>←</kbd> · <kbd>F</kbd> helskärm · <kbd>N</kbd> anteckningar</p>
+    <aside class="anteckning">Presentera syftet: efter genomgången ska deltagarna kunna läsa in sin fil, hitta rätt flik och förstå diagrammen. Själva bedömningen av sakliga skäl gör de, inte verktyget.</aside>
+</section>
+
+<!-- 2 -->
+<section class="bild">
+    <p class="fraga">Innan du börjar</p>
+    <h2>Tre saker att ha klara före den första kartläggningen</h2>
+    <div class="tre">
+        <div><h3>Datauttaget</h3><p>En rad per anställd: BAS-intervall, AID-etikett, månadslön omräknad till heltid, kön och gärna ålder. Inga personnummer eller namn; sådana filer avvisas.</p></div>
+        <div><h3>Organisationspaketet</h3><p>Systemförvaltaren samlar benämningar, inställningar, ställningstagandet och jämförelsestatistiken i en fil, i fliken <i>För systemförvaltaren</i>. Paketet har inga personuppgifter.</p></div>
+        <div><h3>Pilotchecklistan</h3><p>En provkörning med en verklig lönefil innan verktyget används på riktigt: miljön, inläsningen, analysen och utdatan.</p></div>
+    </div>
+    <p class="notis">Under utbildningen används bara demodata. Den skarpa lönefilen läses in först när organisationen godkänt verktyget och piloten är gjord.</p>
+    <aside class="anteckning">Guiderna följer med verktyget: guiden för datauttag, guiden för organisationspaketet och pilotchecklistan. Var de hör hemma i införandet står i införandepaketets ingång (steg 3 och 4).</aside>
+</section>
+
+<!-- 3 -->
+<section class="bild">
+    <p class="fraga">Vad är det?</p>
+    <h2>Ett analysverktyg i en enda fil</h2>
+    <p class="ingress">För den årliga lönekartläggningen enligt diskrimineringslagen och EU:s lönetransparensdirektiv. Filen öppnas i webbläsaren på din egen dator.</p>
+    <div class="tre">
+        <div><h3>Ingen installation</h3><p>Ingen server, inget konto. Ladda ner HTML-filen och öppna den i Edge, Chrome eller Firefox.</p></div>
+        <div><h3>Inget lämnar datorn</h3><p>All bearbetning sker i webbläsarens minne. Nätverkstrafik och lagring är spärrade i filen.</p></div>
+        <div><h3>Små grupper skyddas</h3><p>Lönemått för grupper med färre än 10 personer redovisas inte i det som lämnar verktyget. På skärmen visas alla grupper.</p></div>
+    </div>
+    <p class="notis">Verktyget pekar ut <b>kandidater för granskning</b>. Bedömningen av om en skillnad har sakliga skäl gör ni.</p>
+    <aside class="anteckning">Betona att verktyget räknar och sorterar, men att lagens krav på analys och bedömning ligger hos arbetsgivaren. Bara de fält analysen behöver läses in; en fil med personnummer eller namn avvisas.</aside>
+</section>
+
+<!-- 4 -->
+<section class="bild">
+    <p class="fraga">Hur är det upplagt?</p>
+    <h2>Menyn följer lagens arbetsgång</h2>
+    <p class="ingress">Arbeta uppifrån och ned. Varje flik börjar med frågan den svarar på.</p>
+    <div class="steg4">
+        <div><h3>1. Underlag</h3><p>Läs in och kontrollera filerna.</p><p class="flikar">Översikt · Filer och kvalitet</p></div>
+        <div><h3>2. Kartlägg och analysera</h3><p>Regler och praxis, lika och likvärdigt arbete, lönestrukturen.</p><p class="flikar">Regler &amp; praxis · Löneläget · Lika arbete · Likvärdigt arbete · Lönestruktur · Ålder &amp; karriär</p></div>
+        <div><h3>3. Åtgärda</h3><p>Prioritera med kostnad, pröva en löneöversyn och gör en handlingsplan.</p><p class="flikar">Prioritering · Löneöversyn · Handlingsplan</p></div>
+        <div><h3>4. Dokumentera</h3><p>Rapporttext, Word-utkast och exporter för samverkan med facket.</p><p class="flikar">Rapporttext · Exportera · Spara och jämför år</p></div>
+    </div>
+    <aside class="anteckning">Tabeller och egna vyer finns för den som vill gå på djupet. Om verktyget har guider och lagrum. Systemförvaltaren tar fram organisationspaketet i fliken För systemförvaltaren, sist i menyn.</aside>
+</section>
+
+<!-- 5 -->
+<section class="bild">
+    <p class="fraga">Kom igång</p>
+    <h2>Från fil till första analys</h2>
+    <div class="grid">
+        <ol>
+            <li><b>Prova först</b> med demodata: <i>stort demo</i> (5 000 personer) eller <i>litet demo</i>.</li>
+            <li><b>Organisationspaketet</b>, om ni har ett: lönepolitiskt ställningstagande och jämförelsestatistik.</li>
+            <li><b>Lönefilen</b> ur lönesystemet, som CSV eller Excel. Ingen fil till hands? Det finns en CSV-mall.</li>
+            <li><b>Kontrollera underlaget:</b> kolumner, avvikelser och extremvärden.</li>
+        </ol>
+        <div class="figur"><img src="bild:filer" alt="Fliken Filer och kvalitet"></div>
+    </div>
+    <aside class="anteckning">Guiden för datauttag följer med verktyget. Kolumnmappningen visar vilka kolumner som tolkats som vad; gå igenom den innan analysen.</aside>
+</section>
+
+<!-- 6 -->
+<section class="bild">
+    <p class="fraga">Översikt</p>
+    <h2>Hur ser organisationen ut, och vad är nästa steg?</h2>
+    <div class="skarm"><img src="bild:oversikt" alt="Översikten med nyckeltal"></div>
+    <aside class="anteckning">Nyckeltalen överst: antal anställda, kvinnor och män, medelålder och kvinnors lön i procent av mäns. Det sista är den råa skillnaden, innan arbete och BAS-intervall räknats bort.</aside>
+</section>
+
+<!-- 7 -->
+<section class="bild">
+    <p class="fraga">Översikt</p>
+    <h2>Att göra och Börja här</h2>
+    <div class="grid">
+        <ul>
+            <li><b>Att göra</b> sammanfattar läget: säkerställda löneskillnader, ojämn könsfördelning, löner under ställningstagandet.</li>
+            <li><b>Börja här</b> listar de fynd som är mest värda att granska, med en länk till fliken där de finns.</li>
+        </ul>
+        <div class="figur"><img src="bild:att-gora" alt="Att göra och Börja här"></div>
+    </div>
+    <aside class="anteckning">Ett bra arbetssätt för nya användare: gå igenom Börja här punkt för punkt.</aside>
+</section>
+
+<!-- 8 -->
+<section class="bild avdelare">
+    <p class="steg">STEG 2</p>
+    <h1>Kartlägg och analysera</h1>
+    <p class="ingress">Regler och praxis, lika arbete, likvärdigt arbete och lönestrukturen – med diagrammen som hjälper dig att se var du ska titta.</p>
+</section>
+
+<!-- 9 -->
+<section class="bild">
+    <p class="fraga">Regler &amp; praxis</p>
+    <h2>Kan något missgynna ett kön?</h2>
+    <div class="grid">
+        <ul>
+            <li>En checklista över sex områden: lönekriterier, tillägg, förmåner och andra villkor.</li>
+            <li>En regel kan vara könsneutralt skriven och ändå slå olika i praktiken.</li>
+            <li>Bedömningen görs av dig; den följer med i Word-utkastet.</li>
+        </ul>
+        <div class="figur"><img src="bild:regler" alt="Fliken Regler och praxis"></div>
+    </div>
+</section>
+
+<!-- 10 -->
+<section class="bild">
+    <p class="fraga">Lika arbete</p>
+    <h2>Kvinnor och män med samma arbete</h2>
+    <div class="grid lodrat">
+        <ul>
+            <li>Varje punkt är en AID-etikett i ett BAS-intervall: kvinnors medianlön i procent av mäns, mot gruppens storlek.</li>
+            <li>Det <b>skuggade fältet</b> är slumpens gränser – brett i små grupper, smalt i stora.</li>
+            <li><b>Värt att granska:</b> utanför gränserna och minst 3 %. Där börjar du.</li>
+        </ul>
+        <div class="figur"><img src="bild:chart-la-tratt" alt="Diagram: AID-etiketterna mot slumpens gränser"></div>
+    </div>
+    <aside class="anteckning">Lagen kräver att varje skillnad analyseras. Statusen hjälper dig att börja där det är mest troligt att något finns. Pröva sakliga skäl, till exempel dokumenterad erfarenhet eller ansvar.</aside>
+</section>
+
+<!-- 11 -->
+<section class="bild">
+    <p class="fraga">Likvärdigt arbete</p>
+    <h2>Krav mot lön</h2>
+    <div class="grid lodrat">
+        <ul>
+            <li>En punkt per AID-etikett: arbetets krav vågrätt, medianlönen lodrätt.</li>
+            <li>Linjen är lönenivån per BAS-intervall. <span class="kv">Kvinnodominerade</span> grupper under linjen har lägre lön än kraven brukar ge.</li>
+            <li>Punktens storlek följer antalet personer.</li>
+        </ul>
+        <div class="figur"><img src="bild:chart-likvardighet-krav" alt="Diagram: krav mot lön"></div>
+    </div>
+</section>
+
+<!-- 12 -->
+<section class="bild">
+    <p class="fraga">Likvärdigt arbete</p>
+    <h2>Kandidatparen</h2>
+    <div class="grid lodrat">
+        <ul>
+            <li>Kvinnodominerade AID-etiketter mot jämförelseetiketter med <b>högre lön i samma BAS-intervall</b>.</li>
+            <li>Avståndet mellan punkterna är skillnaden; störst först.</li>
+            <li>Tabellen under visar konfidensintervall och om skillnaden är säker.</li>
+        </ul>
+        <div class="figur"><img src="bild:chart-likvardighet-heatmap" alt="Diagram: kandidatparen i kronor"></div>
+    </div>
+    <aside class="anteckning">Ett kandidatpar är ett förslag att pröva, inte ett konstaterande. Arbetsvärderingen avgör om arbetena är likvärdiga.</aside>
+</section>
+
+<!-- 13 -->
+<section class="bild">
+    <p class="fraga">Lönestruktur</p>
+    <h2>Var uppstår löneskillnaden?</h2>
+    <p class="ingress">Hela skillnaden i medellön delas i tre delar.</p>
+    <div class="grid lodrat">
+        <ul>
+            <li><b>A.</b> Kvinnor och män är olika fördelade över BAS-intervallen.</li>
+            <li><b>B.</b> Olika AID-etiketter inom samma BAS-intervall.</li>
+            <li><b>C.</b> Oförklarat: lön inom samma AID och BAS.</li>
+        </ul>
+        <div class="figur"><img src="bild:chart-gap-uppdelning" alt="Diagram: uppdelning av löneskillnaden"></div>
+    </div>
+    <aside class="anteckning">A hör till karriärvägar och rekrytering, inte till lönesättningen. B kan kräva en lönesatsning på en AID-etikett. C är det som lika arbete granskar.</aside>
+</section>
+
+<!-- 14 -->
+<section class="bild">
+    <p class="fraga">Lönestruktur</p>
+    <h2>Vad blir kvar när ålder och BAS-intervall räknats bort?</h2>
+    <div class="grid lodrat">
+        <ul>
+            <li>Trappan går från den <b>ojusterade skillnaden</b> till den som blir kvar, steg för steg.</li>
+            <li>Tabellen visar vad varje variabel tillför.</li>
+            <li><b>Oförklarad betyder inte osaklig</b> – det är där du bör titta närmare.</li>
+        </ul>
+        <div class="figur"><img src="bild:chart-reg-trappa" alt="Diagram: trappan från ojusterad till oförklarad skillnad"></div>
+    </div>
+</section>
+
+<!-- 15 -->
+<section class="bild">
+    <p class="fraga">Lönestruktur</p>
+    <h2>Löneskillnad per BAS-intervall och organisationen som karta</h2>
+    <div class="grid">
+        <ul>
+            <li><span class="kv">Kvinnors</span> och <span class="m">mäns</span> lönefördelning per BAS-intervall.</li>
+            <li>Kartan: varje yta är en AID-etikett. Storleken är antalet personer, färgen andelen kvinnor. Kartan visar inga löner.</li>
+        </ul>
+        <div class="figur tva"><img src="bild:chart-skevhet-lador" alt="Diagram: lönefördelning per BAS-intervall"><img src="bild:chart-struktur-tradkarta" alt="Diagram: organisationen som karta"></div>
+    </div>
+</section>
+
+<!-- 16 -->
+<section class="bild">
+    <p class="fraga">Löneläget</p>
+    <h2>Lönerna mot ställningstagandet</h2>
+    <div class="grid lodrat">
+        <ul>
+            <li><b>Grå stapel:</b> ställningstagandets spann (P10–P90), strecket är dess median.</li>
+            <li><b>Blå stapel:</b> organisationens faktiska spann.</li>
+            <li><b>Punkt:</b> AID-etikettens median, färgad efter könsfördelning.</li>
+            <li>Med jämförelsestatistik inläst jämförs även andra arbetsgivares löner.</li>
+        </ul>
+        <div class="figur"><img src="bild:chart-lp-bandmap" alt="Diagram: bandkartan"></div>
+    </div>
+</section>
+
+<!-- 17 -->
+<section class="bild">
+    <p class="fraga">Alla diagram</p>
+    <h2>Filtrera det diagrammet visar</h2>
+    <div class="grid">
+        <ul>
+            <li>Rutan <b>Filter</b> står ovanför diagrammet och säger hur många filter som är aktiva.</li>
+            <li><b>Klicka på ett värde</b> för att dölja det, till exempel BAS A inför en presentation.</li>
+            <li>Med ett aktivt filter blir <b>rutan blå</b>, och noten under diagrammet säger vad som är bortvalt.</li>
+            <li>Filtret döljer bara i bilden: <b>talen i texten och tabellerna gäller hela underlaget</b>.</li>
+            <li><b>Visa alla</b> tar tillbaka allt.</li>
+        </ul>
+        <div class="figur"><img src="bild:filter" alt="Bandkartan med rutan Filter ovanför, där BAS A är bortvalt"></div>
+    </div>
+    <aside class="anteckning">Visa att filtret finns i alla diagram med en dimension att välja på. Poängen: urvalet ändrar bara bilden, aldrig beräkningen.</aside>
+</section>
+
+<!-- 18 -->
+<section class="bild">
+    <p class="fraga">Ålder &amp; karriär</p>
+    <h2>Var i karriären finns skillnaden?</h2>
+    <div class="grid">
+        <ul>
+            <li>Lön mot ålder med trend för <span class="kv">kvinnor</span> och <span class="m">män</span>.</li>
+            <li>Löneskillnaden per åldersgrupp, med konfidensintervall.</li>
+            <li>Ett tvärsnitt av lönerna i dag – inte hur en persons lön utvecklas.</li>
+        </ul>
+        <div class="figur tva"><img src="bild:chart-kon-scatter" alt="Diagram: lön mot ålder"><img src="bild:chart-kon-aldergap" alt="Diagram: löneskillnad per åldersgrupp"></div>
+    </div>
+    <aside class="anteckning">Skillnaden per åldersgrupp är rå: alla kvinnor mot alla män i gruppen. Den visar var skillnaden finns, inte att lika arbete betalas olika.</aside>
+</section>
+
+<!-- 19 -->
+<section class="bild avdelare">
+    <p class="steg">STEG 3</p>
+    <h1>Åtgärda</h1>
+    <p class="ingress">Vilka grupper först, vad kostar det, och hur fördelas potten?</p>
+</section>
+
+<!-- 20 -->
+<section class="bild">
+    <p class="fraga">Prioritering</p>
+    <h2>Var gör en åtgärd mest nytta?</h2>
+    <div class="grid lodrat">
+        <ul>
+            <li>Varje bubbla är en AID-etikett i ett BAS-intervall.</li>
+            <li><b>Vågrätt:</b> avvikelse mot referensen. <b>Lodrätt:</b> antal personer. <b>Storlek:</b> kostnaden.</li>
+            <li>Numret matchar rangordningen i tabellen.</li>
+        </ul>
+        <div class="figur"><img src="bild:chart-prio-matrix" alt="Diagram: prioriteringsmatris"></div>
+    </div>
+</section>
+
+<!-- 21 -->
+<section class="bild">
+    <p class="fraga">Prioritering</p>
+    <h2>Vad kostar det att åtgärda?</h2>
+    <div class="grid lodrat">
+        <ul>
+            <li>Kostnaden per grupp för att nå referensen, i prioritetsordning.</li>
+            <li>Procenttalet är den sammanlagda andelen: hur många grupper som täcker 80 % av kostnaden.</li>
+            <li>Kostnaden räknas med PO-påslag och period från Inställningar.</li>
+        </ul>
+        <div class="figur"><img src="bild:chart-prio-pareto" alt="Diagram: så växer kostnaden"></div>
+    </div>
+</section>
+
+<!-- 22 -->
+<section class="bild">
+    <p class="fraga">Löneöversyn och handlingsplan</p>
+    <h2>Pröva en pott, planera åtgärderna</h2>
+    <div class="grid">
+        <ul>
+            <li><b>Löneöversyn:</b> lägg in en budget och fördela den generellt eller riktat. Du ser nya löner och hur skillnaden påverkas.</li>
+            <li><b>Handlingsplan:</b> en rad per åtgärd med kostnad, ansvarig och tidsplan – senast inom tre år.</li>
+        </ul>
+        <div class="figur tva"><img src="bild:loneoversyn" alt="Fliken Löneöversyn"><img src="bild:handlingsplan" alt="Fliken Handlingsplan"></div>
+    </div>
+    <aside class="anteckning">Löneöversynen är en beräkning att pröva idéer med; inget ändras i organisationens system.</aside>
+</section>
+
+<!-- 23 -->
+<section class="bild avdelare">
+    <p class="steg">STEG 4</p>
+    <h1>Dokumentera</h1>
+    <p class="ingress">Rapporttext, Word-utkast, Excel och underlag för samverkan med facket.</p>
+</section>
+
+<!-- 24 -->
+<section class="bild">
+    <p class="fraga">Rapporttext</p>
+    <h2>Färdiga avsnitt att klistra in</h2>
+    <div class="grid">
+        <ul>
+            <li>Ett utkast av fynden att redigera, för hela organisationen eller per BAS-intervall.</li>
+            <li>Avsnitt som kopieras med sin knapp: texten och tabellen tar mallens format, diagrammen kopieras som bild.</li>
+            <li>Bedömningen av sakliga skäl skriver du själv.</li>
+        </ul>
+        <div class="figur"><img src="bild:rapporttext" alt="Fliken Rapporttext"></div>
+    </div>
+</section>
+
+<!-- 25 -->
+<section class="bild">
+    <p class="fraga">Exportera</p>
+    <h2>Färdigcheck och exporter</h2>
+    <div class="grid">
+        <ul>
+            <li><b>Färdigcheck:</b> har något missats innan du lämnar underlaget vidare?</li>
+            <li><b>Robusthet:</b> håller slutsatserna om förutsättningarna ändras?</li>
+            <li><b>Exporter:</b> Word-utkast, Excel och protokoll för samverkan. Allt prövas mot minsta gruppstorlek.</li>
+        </ul>
+        <div class="figur"><img src="bild:exportera" alt="Exporterna under Exportera"></div>
+    </div>
+</section>
+
+<!-- 26 -->
+<section class="bild">
+    <p class="fraga">Exportera</p>
+    <h2>Word-utkastet till dokumentationen</h2>
+    <div class="grid">
+        <ul>
+            <li>Ett redigerbart dokument med fynden, tabellerna och era bedömningar.</li>
+            <li>Det du skrivit under Regler &amp; praxis följer med.</li>
+            <li>Öppna, redigera och spara i organisationens mall.</li>
+        </ul>
+        <div class="figur"><img src="bild:word-utkast" alt="Word-utkastet"></div>
+    </div>
+</section>
+
+<!-- 27 -->
+<section class="bild">
+    <p class="fraga">Tabeller och egna vyer</p>
+    <h2>Bygg din egen vy</h2>
+    <div class="grid lodrat">
+        <ul>
+            <li>Välj rader, kolumner, mått och diagramtyp.</li>
+            <li>Avgränsa urvalet till de personer och grupper du vill se.</li>
+            <li>Klicka på en grupp för att öppna dess gruppdossier.</li>
+        </ul>
+        <div class="figur"><img src="bild:chart-explore" alt="Diagram: median månadslön per BAS-intervall"></div>
+    </div>
+    <aside class="anteckning">Grupper med färre än 10 personer visas på skärmen men följer inte med i exporten utan att du kryssar i rutan.</aside>
+</section>
+
+<!-- 28 -->
+<section class="bild">
+    <p class="fraga">Spara arbetet</p>
+    <h2>Ingenting sparas av sig självt</h2>
+    <p class="ingress">Verktyget har ingen lagring. Det som ska finnas kvar sparar du själv.</p>
+    <ul>
+        <li><b>Konfigurationen</b> sparas som en fil utan personuppgifter: inställningar, bedömningar och årsbokslut.</li>
+        <li>Läs in förra årets konfigurationsfil nästa år, så visas skillnaden mot i år.</li>
+        <li>Stänger du fliken är lönefilen borta ur minnet. <b>Exportera innan du stänger.</b></li>
+    </ul>
+    <p class="notis">Organisationens löner ska bearbetas i den nedladdade filen på organisationens egen dator – inte i en flik från en webbplats.</p>
+</section>
+
+<!-- 29 -->
+<section class="bild">
+    <p class="fraga">Efter kartläggningen</p>
+    <h2>Handlingarna, arkivet och nästa år</h2>
+    <div class="tre">
+        <div><h3>Handlingarna</h3><p>Spara den färdiga dokumentationen som PDF, en låst kopia av Word-utkastet. Notera verktygets version och kontrollsumma i ärendet; de står i RELEASE.txt.</p></div>
+        <div><h3>Arkivet</h3><p>Lönefilen och exporterna hanteras som personuppgifter och enligt informationshanteringsplanen. <i>Rensa all data</i> rör inte filer som redan sparats.</p></div>
+        <div><h3>Nästa år</h3><p>Spara konfigurationen med årets bokslut. Läs in den nästa år, så visar <i>Jämförelse med förra året</i> vad som ändrats. Planera in nästa kartläggning.</p></div>
+    </div>
+    <p class="notis">Om en handling är allmän och hur länge den bevaras avgör organisationen, med arkivet och registraturen.</p>
+    <aside class="anteckning">Underlaget står i införandepaketet: Handlingar och arkiv (handlingarna, förslag till informationshanteringsplan) och Förvaltningsbeskrivningen (årscykeln). Jämförelsen med förra året står i körguiden, avsnitt 6.</aside>
+</section>
+
+<!-- 30 -->
+<section class="bild titel">
+    <h1>Kom igång</h1>
+    <ol class="ingress">
+        <li>Ladda ner filen och öppna den i webbläsaren.</li>
+        <li>Klicka <i>stort demo</i> och utforska.</li>
+        <li>Läs in organisationspaketet och sedan lönefilen.</li>
+    </ol>
+    <p class="ingress"><a href="oppen-lonekartlaggning.html?demo=stor">Öppna demot</a> · <a href="./">Demosidan med nedladdning och guider</a></p>
+    <p class="ingress">Guiderna följer med verktyget: körguiden, guiden för datauttag och organisationspaketet.</p>
+</section>
+
+</div>
+<div id="framsteg"></div>
+<div id="anteckningar"></div>
+<nav id="mobil-nav" aria-label="Bläddra i bildspelet">
+    <button type="button" id="mobil-fore">← Föregående</button>
+    <span id="mobil-raknare">1 / 1</span>
+    <button type="button" id="mobil-nasta">Nästa →</button>
+</nav>
+<script>
+    const bilder = [...document.querySelectorAll('.bild')];
+    const scen = document.getElementById('scen');
+    const mobilFore = document.getElementById('mobil-fore');
+    const mobilNasta = document.getElementById('mobil-nasta');
+    const mobilRaknare = document.getElementById('mobil-raknare');
+    const arMobil = () => matchMedia('(max-width: 820px)').matches;
+    let nu = 0;
+    bilder.forEach((b, i) => {
+        const fot = document.createElement('div');
+        fot.className = 'sidfot';
+        fot.innerHTML = `<span>Öppen lönekartläggning · demodata</span><span>${i + 1} / ${bilder.length}</span>`;
+        b.appendChild(fot);
+    });
+    function skala() {
+        if (arMobil()) { scen.style.transform = ''; return; }
+        const s = Math.min(innerWidth / 1600, innerHeight / 900);
+        scen.style.transform = `scale(${s}) translate(-50%, -50%)`;
+    }
+    function visa(i) {
+        nu = Math.max(0, Math.min(bilder.length - 1, i));
+        bilder.forEach((b, j) => b.classList.toggle('aktiv', j === nu));
+        document.getElementById('framsteg').style.width = `${(nu + 1) / bilder.length * 100}%`;
+        mobilRaknare.textContent = `${nu + 1} / ${bilder.length}`;
+        mobilFore.disabled = nu === 0;
+        mobilNasta.disabled = nu === bilder.length - 1;
+        if (arMobil()) scrollTo(0, 0);
+        const a = bilder[nu].querySelector('.anteckning');
+        document.getElementById('anteckningar').textContent = a ? a.textContent : 'Inga anteckningar till den här bilden.';
+        history.replaceState(null, '', '#' + (nu + 1));
+    }
+    mobilFore.addEventListener('click', () => visa(nu - 1));
+    mobilNasta.addEventListener('click', () => visa(nu + 1));
+    let svepX = 0, svepY = 0;
+    addEventListener('touchstart', e => {
+        if (e.touches.length !== 1) return;
+        svepX = e.touches[0].clientX;
+        svepY = e.touches[0].clientY;
+    }, { passive: true });
+    addEventListener('touchend', e => {
+        if (!arMobil() || e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - svepX;
+        const dy = e.changedTouches[0].clientY - svepY;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) visa(nu + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+    addEventListener('keydown', e => {
+        if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); visa(nu + 1); }
+        else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); visa(nu - 1); }
+        else if (e.key === 'Home') visa(0);
+        else if (e.key === 'End') visa(bilder.length - 1);
+        else if (e.key === 'n' || e.key === 'N') document.body.classList.toggle('visa-anteckningar');
+        else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    });
+    addEventListener('click', e => { if (!arMobil() && !e.target.closest('#anteckningar, #mobil-nav, a')) visa(nu + (e.clientX < innerWidth / 3 ? -1 : 1)); });
+    addEventListener('resize', skala);
+    skala();
+    visa((parseInt(location.hash.slice(1), 10) || 1) - 1);
+</script>
+</body>
+</html>
