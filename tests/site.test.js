@@ -46,6 +46,15 @@ describe('demosidan: mallen fylls', () => {
         expect(bygg()).not.toMatch(/<img/);
         expect(bygg({ bild: 'oversikt.png' })).toMatch(/<img class="bild" src="oversikt.png" alt="[^"]+"/);
     });
+    it('Open Graph-taggar, bildspel i toppen, roll-ingångar och status finns', () => {
+        const html = bygg({ guideUrl: 'https://example.org/repo/docs/anvandare/' });
+        expect(html).toContain('property="og:title"');
+        expect(html).toContain('property="og:image" content="https://janssonfelix.github.io/oppen-lonekartlaggning/og-image.png"');
+        expect(html).toContain('href="genomgang.html">Se bildspel (2 min)</a>');
+        expect(html).toContain('Välj din ingång');
+        expect(html).toContain('href="https://example.org/repo/docs/anvandare/sammanfattning-hr-chefer.md"');
+        expect(html).toContain('Status: ett proof of concept');
+    });
     it('den rörliga slingan visas i stället för stillbilden, utom för den som bett om mindre rörelse', () => {
         const html = bygg({ bild: 'oversikt.png', slinga: 'slinga.gif' });
         expect(html).toMatch(/<picture><source media="\(prefers-reduced-motion: reduce\)" srcset="oversikt.png"><img class="bild" src="slinga.gif" alt="[^"]+"><\/picture>/);

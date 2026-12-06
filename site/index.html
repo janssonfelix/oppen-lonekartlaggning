@@ -8,6 +8,16 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none';">
     <meta name="referrer" content="no-referrer">
     <meta name="description" content="Öppen lönekartläggning: analysverktyg för den årliga lönekartläggningen, i en enda fil som körs lokalt i webbläsaren. Öppen källkod under MIT-licensen.">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="sv_SE">
+    <meta property="og:title" content="Öppen lönekartläggning — en enda HTML-fil, noll moln">
+    <meta property="og:description" content="Fritt analysverktyg för årlig lönekartläggning (diskrimineringslagen och EU:s lönetransparensdirektiv). Körs lokalt i webbläsaren — lönedata lämnar aldrig datorn.">
+    <meta property="og:url" content="https://janssonfelix.github.io/oppen-lonekartlaggning/">
+    <meta property="og:image" content="https://janssonfelix.github.io/oppen-lonekartlaggning/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Översiktsvyn i Öppen lönekartläggning med påhittad exempeldata för 5 000 personer">
+    <meta name="twitter:card" content="summary_large_image">
     <title>Öppen lönekartläggning</title>
     <style>
         :root {
@@ -59,12 +69,14 @@
 
     <div class="knappar">
         <a class="knapp knapp-primar" href="oppen-lonekartlaggning.html?demo=stor">Prova med påhittad data</a>
+        <a class="knapp knapp-sekundar" href="genomgang.html">Se bildspel (2 min)</a>
         <a class="knapp knapp-sekundar" href="oppen-lonekartlaggning.html" download>Ladda ner verktyget ({{STORLEK}})</a>
     </div>
 
     <p class="notis"><strong>Här provar du med påhittad data.</strong> För skarp data: ladda ner filen och
         öppna den på din dator. Verktyget skickar ingenting över nätverket, men organisationens
-        löner ska bearbetas på organisationens egen dator — inte i en flik från en webbplats.</p>
+        löner ska bearbetas på organisationens egen dator — inte i en flik från en webbplats.
+        <em>På mobil?</em> Verktyget är gjort för dator, men <a href="genomgang.html">bildspelet</a> fungerar direkt i telefonen.</p>
 
     {{BILD}}
 
@@ -106,6 +118,19 @@
         <p>Ny i verktyget? <a href="genomgang.html">Genomgången</a> är ett bildspel om de viktigaste funktionerna
             och hur du läser diagrammen.</p>
         {{GUIDER}}
+    </section>
+
+    <section class="kort" aria-labelledby="rubrik-roller">
+        <h2 id="rubrik-roller">Välj din ingång</h2>
+        {{ROLLINGANGAR}}
+    </section>
+
+    <section class="kort" aria-labelledby="rubrik-status">
+        <h2 id="rubrik-status">Status: ett proof of concept</h2>
+        <p>All kod, alla tester och all dokumentation är skrivna med AI-verktyg, styrda och granskade av en person.
+            Statistiken är ännu inte granskad av en statistiker, och texterna om lag och dataskydd är inte
+            granskade av jurist eller dataskyddsombud. Verktyget är inte prövat med verklig lönedata hos en
+            arbetsgivare ännu — pilotchecklistan finns för den organisation som vill prova först.</p>
     </section>
 
     <section class="kort" aria-labelledby="rubrik-verifiera">

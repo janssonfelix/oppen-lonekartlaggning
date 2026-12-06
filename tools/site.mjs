@@ -23,9 +23,17 @@ const GUIDER = [
     ['korguide.md', 'Körguide', 'arbetsflödet steg för steg'],
     ['datauttag.md', 'Datauttag', 'vilka fält personalfilen behöver'],
     ['organisationspaket.md', 'Organisationspaket', 'för systemförvaltaren'],
+    ['sammanfattning-hr-chefer.md', 'Sammanfattning för HR-chefer', 'översikt på två sidor'],
     ['pilotchecklista.md', 'Checklista för skarp data', 'inför första kartläggningen'],
     ['sakerhetsbeskrivning.md', 'Säkerhetsbeskrivning', 'för IT och dataskyddsombud, på en sida'],
+    ['overta-verktyget.md', 'Överta verktyget', 'för den som vill drifta eller bygga vidare'],
     ['tillganglighetsredogorelse.md', 'Tillgänglighetsredogörelse', 'vad som är prövat och kända begränsningar'],
+];
+
+const ROLLINGANGAR = [
+    ['HR-chef och löneanalytiker', 'sammanfattning-hr-chefer.md', 'två sidor om nytta och arbetsflöde, plus bildspelet för en snabb genomgång'],
+    ['IT-säkerhet och dataskyddsombud', 'sakerhetsbeskrivning.md', 'en sida om nätverksspärr, ingen lagring och minsta gruppstorlek 10'],
+    ['Pilot och vidareutveckling', 'pilotchecklista.md', 'checklista för första körningen med verklig data och vägledning för att ta över koden'],
 ];
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -45,15 +53,19 @@ export function lasRelease(text) {
  * @param {{version:string, sha:string, storlek:string, guideUrl?:string, bild?:string, slinga?:string}} v
  */
 export function byggSida(mall, { version, sha, storlek, guideUrl, bild, slinga }) {
-    let guider;
+    let guider, rollingangar;
     if (guideUrl) {
         if (!/^https:\/\//.test(guideUrl)) throw new Error('GUIDE_URL måste börja med https://');
         const bas = guideUrl.endsWith('/') ? guideUrl : guideUrl + '/';
         guider = '<p>Guider:</p>\n        <ul>\n' + GUIDER.map(([fil, namn, vad]) =>
             `            <li><a href="${esc(bas + fil)}">${namn}</a> — ${vad}</li>`).join('\n') + '\n        </ul>';
+        rollingangar = '<ul>\n' + ROLLINGANGAR.map(([roll, fil, vad]) =>
+            `            <li><strong>${roll}:</strong> <a href="${esc(bas + fil)}">${esc(fil)}</a> — ${vad}.</li>`).join('\n') + '\n        </ul>';
     } else {
         const namn = GUIDER.map(([, n]) => n.toLowerCase());
         guider = `<p>Guiderna (${namn.slice(0, -1).join(', ')} och ${namn.at(-1)}) finns i källkoden under <code>docs/anvandare/</code>.</p>`;
+        rollingangar = '<ul>\n' + ROLLINGANGAR.map(([roll, fil, vad]) =>
+            `            <li><strong>${roll}:</strong> <code>docs/anvandare/${esc(fil)}</code> — ${vad}.</li>`).join('\n') + '\n        </ul>';
     }
     // Slingan kräver stillbilden: den som har bett om mindre rörelse (prefers-reduced-motion) får stillbilden.
     const bildHtml = bild && slinga
@@ -67,6 +79,7 @@ export function byggSida(mall, { version, sha, storlek, guideUrl, bild, slinga }
         .replace(/\{\{SHA\}\}/g, esc(sha))
         .replace(/\{\{STORLEK\}\}/g, esc(storlek))
         .replace('{{GUIDER}}', guider)
+        .replace('{{ROLLINGANGAR}}', rollingangar)
         .replace('{{BILD}}', bildHtml);
 }
 
@@ -84,6 +97,8 @@ function main() {
     copyFileSync(bygge, join(ut, FIL));
     writeFileSync(join(ut, 'RELEASE.txt'), release);
     copyFileSync(join(ROOT, 'site', 'genomgang.html'), join(ut, 'genomgang.html'));
+    const ogBild = join(ROOT, 'site', 'og-image.png');
+    if (existsSync(ogBild)) copyFileSync(ogBild, join(ut, 'og-image.png'));
     const bild = existsSync(BILD_KALLA) ? 'oversikt.png' : undefined;
     if (bild) copyFileSync(BILD_KALLA, join(ut, bild));
     const slinga = bild && existsSync(SLINGA_KALLA) ? 'fran-fil-till-analys.gif' : undefined;
