@@ -75,6 +75,42 @@
     #anteckningar { position: fixed; left: 0; right: 0; bottom: 0; max-height: 34vh; overflow: auto; display: none;
         background: rgba(15, 23, 42, .95); color: #e2e8f0; font-size: 18px; line-height: 1.5; padding: 16px 28px 20px; }
     body.visa-anteckningar #anteckningar { display: block; }
+    #mobil-nav { display: none; }
+    @media (max-width: 820px) {
+        html, body { height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto; background: var(--yta); }
+        #scen { position: static; left: auto; top: auto; width: 100%; height: auto; transform: none !important; }
+        .bild { position: relative; inset: auto; min-height: 100dvh; padding: 24px 20px 88px; overflow: visible; }
+        .bild.titel, .bild.avdelare { justify-content: flex-start; padding-top: 48px; }
+        h1 { font-size: 30px; margin-bottom: 14px; }
+        h2 { font-size: 22px; margin-bottom: 8px; }
+        .fraga { font-size: 14px; }
+        .ingress, ul, ol { font-size: 16px; line-height: 1.5; margin-bottom: 16px; }
+        li { margin-bottom: 10px; }
+        .grid { display: flex; flex-direction: column; gap: 18px; align-items: stretch; }
+        .grid ul, .grid ol, .grid .ingress { font-size: 16px; }
+        .grid.lodrat { display: flex; flex-direction: column; gap: 16px; }
+        .grid.lodrat ul { grid-auto-flow: row; grid-template-columns: 1fr; gap: 12px; font-size: 15px; }
+        .figur, .skarm { height: auto; width: 100%; }
+        .figur img, .skarm img { width: 100%; height: auto; max-height: none; border-radius: 8px; }
+        .figur.tva img { max-height: none; }
+        .steg4, .tre { grid-template-columns: 1fr; gap: 12px; }
+        .steg4 > div, .tre > div { padding: 16px; }
+        .steg4 h3, .tre h3 { font-size: 18px; margin-bottom: 6px; }
+        .steg4 p, .tre p, .steg4 .flikar { font-size: 15px; }
+        .notis { font-size: 15px; padding: 12px 14px; }
+        .titel .liten { font-size: 14px; margin-top: 20px; }
+        .avdelare .steg { font-size: 16px; }
+        .sidfot { position: static; margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--kant); font-size: 13px; }
+        .titel .sidfot, .avdelare .sidfot { border-top-color: rgba(255, 255, 255, .25); }
+        #framsteg { bottom: 58px; }
+        #mobil-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex;
+            align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px;
+            background: rgba(15, 23, 42, .96); color: #fff; border-top: 1px solid #334155; }
+        #mobil-nav button { min-height: 42px; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569;
+            background: #1e293b; color: #fff; font: 600 15px/1 system-ui, sans-serif; cursor: pointer; }
+        #mobil-nav button:disabled { opacity: .4; cursor: default; }
+        #mobil-raknare { font-size: 14px; font-weight: 600; color: #cbd5e1; }
+    }
     @media print {
         html, body { overflow: visible; height: auto; background: #fff; }
         #scen { position: static; transform: none !important; }
@@ -482,11 +518,20 @@
 </section>
 
 </div>
+<nav id="mobil-nav" aria-label="Bläddra i bildspelet">
+    <button type="button" id="mobil-fore">← Föregående</button>
+    <span id="mobil-raknare">1 / 1</span>
+    <button type="button" id="mobil-nasta">Nästa →</button>
+</nav>
 <div id="framsteg"></div>
 <div id="anteckningar"></div>
 <script>
     const bilder = [...document.querySelectorAll('.bild')];
     const scen = document.getElementById('scen');
+    const mobilFore = document.getElementById('mobil-fore');
+    const mobilNasta = document.getElementById('mobil-nasta');
+    const mobilRaknare = document.getElementById('mobil-raknare');
+    const arMobil = () => matchMedia('(max-width: 820px)').matches;
     let nu = 0;
     bilder.forEach((b, i) => {
         const fot = document.createElement('div');
@@ -495,6 +540,7 @@
         b.appendChild(fot);
     });
     function skala() {
+        if (arMobil()) { scen.style.transform = ''; return; }
         const s = Math.min(innerWidth / 1600, innerHeight / 900);
         scen.style.transform = `scale(${s}) translate(-50%, -50%)`;
     }
@@ -502,10 +548,28 @@
         nu = Math.max(0, Math.min(bilder.length - 1, i));
         bilder.forEach((b, j) => b.classList.toggle('aktiv', j === nu));
         document.getElementById('framsteg').style.width = `${(nu + 1) / bilder.length * 100}%`;
+        mobilRaknare.textContent = `${nu + 1} / ${bilder.length}`;
+        mobilFore.disabled = nu === 0;
+        mobilNasta.disabled = nu === bilder.length - 1;
+        if (arMobil()) scrollTo(0, 0);
         const a = bilder[nu].querySelector('.anteckning');
         document.getElementById('anteckningar').textContent = a ? a.textContent : 'Inga anteckningar till den här bilden.';
         history.replaceState(null, '', '#' + (nu + 1));
     }
+    mobilFore.addEventListener('click', () => visa(nu - 1));
+    mobilNasta.addEventListener('click', () => visa(nu + 1));
+    let svepX = 0, svepY = 0;
+    addEventListener('touchstart', e => {
+        if (e.touches.length !== 1) return;
+        svepX = e.touches[0].clientX;
+        svepY = e.touches[0].clientY;
+    }, { passive: true });
+    addEventListener('touchend', e => {
+        if (!arMobil() || e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - svepX;
+        const dy = e.changedTouches[0].clientY - svepY;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) visa(nu + (dx < 0 ? 1 : -1));
+    }, { passive: true });
     addEventListener('keydown', e => {
         if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); visa(nu + 1); }
         else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); visa(nu - 1); }
@@ -514,7 +578,7 @@
         else if (e.key === 'n' || e.key === 'N') document.body.classList.toggle('visa-anteckningar');
         else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     });
-    addEventListener('click', e => { if (!e.target.closest('#anteckningar, a')) visa(nu + (e.clientX < innerWidth / 3 ? -1 : 1)); });
+    addEventListener('click', e => { if (!arMobil() && !e.target.closest('#anteckningar, #mobil-nav, a')) visa(nu + (e.clientX < innerWidth / 3 ? -1 : 1)); });
     addEventListener('resize', skala);
     skala();
     visa((parseInt(location.hash.slice(1), 10) || 1) - 1);
