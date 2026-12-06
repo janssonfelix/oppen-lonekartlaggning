@@ -10,18 +10,27 @@ declare const JSZip: any;
 // länkade vyer), diagrambehållare sin figur. Deklareras här så att typkontrollen vet att de finns
 // — och fångar en felstavning av dem.
 interface Element {
-    _markering?: any;
+    _markering?: string[];
     _sortInit?: boolean;
     _collapseInit?: boolean;
     _exportToolsInit?: boolean;
-    _figur?: any;
-    _figurVal?: any;
-    _rfZoom?: any;
-    _gd?: any;
-    _lastSimResult?: any;
-    _rapportRow?: any;
-    _paygapRow?: any;
+    _figur?: Record<string, any>;
+    _figurVal?: {
+        visaSma?: boolean;
+        hojd?: number;
+        bredd?: number;
+        tomtext?: string;
+        vidKlick?: Function;
+        exportMedSma?: Function;
+        exportBeskrivning?: string;
+        exportAnteckning?: string;
+        [k: string]: any;
+    };
+    _rfZoom?: { x: [number, number]; y: [number, number] };
+    _gd?: Element;
+    _rapportRow?: { kategori: string; bas: string; rad: Record<string, any>; polRow: PolicyRad | null };
+    _paygapRow?: Record<string, any>;
     _euRow?: any;
-    _prioItem?: any;
+    _prioItem?: Record<string, any>;
     _exportBeskrivning?: string;
 }

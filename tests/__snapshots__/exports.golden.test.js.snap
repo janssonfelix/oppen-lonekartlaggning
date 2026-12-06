@@ -739,7 +739,7 @@ exports[`golden: Excel-exporterna på fast dataset > "Excel (alla flikar)" match
       "Klassning",
       "Brukar anses kvinnodominerad",
       "Medianlön",
-      "Lönespridning",
+      "Lönespridning ((P90 − P10) / median)",
     ],
     [
       "B",
@@ -1567,7 +1567,7 @@ exports[`golden: Excel-exporterna på fast dataset > "Excel (alla flikar)" match
       "Värdet där 90% av gruppen tjänar mindre",
     ],
     [
-      "  Lönespridning",
+      "  Lönespridning (P90/P10)",
       "P90 / P10 (1,0 = ingen spridning, över 1,5 = bred spridning)",
     ],
     [
@@ -5103,7 +5103,7 @@ exports[`golden: PDF/print-rapporten (byggUtskriftsrapport) på fast dataset > u
                                         <th scope="col" data-export-label="Median (kr/mån)" class="sortable">Median </th>
                                         <th scope="col" data-export-label="P90 — högsta lönedecilen (kr/mån)" class="sortable">P90 (90:e percentilen) </th>
                                         <th scope="col" data-export-label="Antal personer" class="sortable">Antal</th>
-                                        <th scope="col" data-export-label="Lönespridning P90/P10 (kvot)" class="sortable">Lönespridning </th>
+                                        <th scope="col" data-export-label="Lönespridning P90/P10 (kvot)" class="sortable">Lönespridning (P90/P10) </th>
                                         <th class="jmf-kolumn sortable" scope="col" data-export-label="Median i jämförelsestatistiken (kr/mån)">Median i jämförelsestatistiken </th>
                                         <th class="jmf-kolumn sortable" scope="col" data-export-label="Skillnad mot jämförelsestatistiken (%)">Skillnad mot jämförelsestatistiken </th>
                                     </tr>
@@ -5140,7 +5140,7 @@ exports[`golden: PDF/print-rapporten (byggUtskriftsrapport) på fast dataset > u
                             
                             <tr><th><strong>= Använda i denna analys</strong></th><td><strong>62</strong></td></tr>
                         </tbody></table>
-                        <p class="pr-tat"><strong>Formler:</strong></p><ul><li><strong>Median:</strong> P50, mittersta värdet av sorterad lönelista</li><li><strong>P10:</strong> Värdet där 10% av gruppen tjänar mindre</li><li><strong>P90:</strong> Värdet där 90% av gruppen tjänar mindre</li><li><strong>Lönespridning:</strong> P90 / P10 (1,0 = ingen spridning, över 1,5 = bred spridning)</li><li><strong>Skillnad mot jämförelsestatistiken:</strong> (organisationens median / jämförelsens median) − 1 uttryckt i %</li></ul>
+                        <p class="pr-tat"><strong>Formler:</strong></p><ul><li><strong>Median:</strong> P50, mittersta värdet av sorterad lönelista</li><li><strong>P10:</strong> Värdet där 10% av gruppen tjänar mindre</li><li><strong>P90:</strong> Värdet där 90% av gruppen tjänar mindre</li><li><strong>Lönespridning (P90/P10):</strong> P90 / P10 (1,0 = ingen spridning, över 1,5 = bred spridning)</li><li><strong>Skillnad mot jämförelsestatistiken:</strong> (organisationens median / jämförelsens median) − 1 uttryckt i %</li></ul>
                         <p class="pr-tat"><strong>Speciella regler:</strong></p><ul><li>Minsta gruppstorlek: 0 grupper utelämnades (n &lt; 10); de räknas upp under respektive BAS</li><li>BAS-grupper visar i ordning: "ställningstagandet" (referensen), "Organisationen", "Kvinna", "Man" och sedan varje AID-etikett med ≥5 personer</li></ul>
                     
                         <h3 class="pr-ned-14">Löneskillnad och könsfördelning</h3>
@@ -5939,7 +5939,7 @@ exports[`golden: lönefil utan ålder (ADR-64) > "Excel (alla flikar)" matchar f
       "Klassning",
       "Brukar anses kvinnodominerad",
       "Medianlön",
-      "Lönespridning",
+      "Lönespridning ((P90 − P10) / median)",
     ],
     [
       "B",
@@ -6715,7 +6715,7 @@ exports[`golden: lönefil utan ålder (ADR-64) > "Excel (alla flikar)" matchar f
       "Värdet där 90% av gruppen tjänar mindre",
     ],
     [
-      "  Lönespridning",
+      "  Lönespridning (P90/P10)",
       "P90 / P10 (1,0 = ingen spridning, över 1,5 = bred spridning)",
     ],
     [
@@ -7906,7 +7906,7 @@ exports[`golden: lönefil utan ålder (ADR-64) > PDF-rapporten (komplett) byggs 
                                         <th scope="col" data-export-label="Median (kr/mån)" class="sortable">Median </th>
                                         <th scope="col" data-export-label="P90 — högsta lönedecilen (kr/mån)" class="sortable">P90 (90:e percentilen) </th>
                                         <th scope="col" data-export-label="Antal personer" class="sortable">Antal</th>
-                                        <th scope="col" data-export-label="Lönespridning P90/P10 (kvot)" class="sortable">Lönespridning </th>
+                                        <th scope="col" data-export-label="Lönespridning P90/P10 (kvot)" class="sortable">Lönespridning (P90/P10) </th>
                                         <th class="jmf-kolumn sortable" scope="col" data-export-label="Median i jämförelsestatistiken (kr/mån)">Median i jämförelsestatistiken </th>
                                         <th class="jmf-kolumn sortable" scope="col" data-export-label="Skillnad mot jämförelsestatistiken (%)">Skillnad mot jämförelsestatistiken </th>
                                     </tr>
@@ -7943,7 +7943,7 @@ exports[`golden: lönefil utan ålder (ADR-64) > PDF-rapporten (komplett) byggs 
                             
                             <tr><th><strong>= Använda i denna analys</strong></th><td><strong>62</strong></td></tr>
                         </tbody></table>
-                        <p class="pr-tat"><strong>Formler:</strong></p><ul><li><strong>Median:</strong> P50, mittersta värdet av sorterad lönelista</li><li><strong>P10:</strong> Värdet där 10% av gruppen tjänar mindre</li><li><strong>P90:</strong> Värdet där 90% av gruppen tjänar mindre</li><li><strong>Lönespridning:</strong> P90 / P10 (1,0 = ingen spridning, över 1,5 = bred spridning)</li><li><strong>Skillnad mot jämförelsestatistiken:</strong> (organisationens median / jämförelsens median) − 1 uttryckt i %</li></ul>
+                        <p class="pr-tat"><strong>Formler:</strong></p><ul><li><strong>Median:</strong> P50, mittersta värdet av sorterad lönelista</li><li><strong>P10:</strong> Värdet där 10% av gruppen tjänar mindre</li><li><strong>P90:</strong> Värdet där 90% av gruppen tjänar mindre</li><li><strong>Lönespridning (P90/P10):</strong> P90 / P10 (1,0 = ingen spridning, över 1,5 = bred spridning)</li><li><strong>Skillnad mot jämförelsestatistiken:</strong> (organisationens median / jämförelsens median) − 1 uttryckt i %</li></ul>
                         <p class="pr-tat"><strong>Speciella regler:</strong></p><ul><li>Minsta gruppstorlek: 0 grupper utelämnades (n &lt; 10); de räknas upp under respektive BAS</li><li>BAS-grupper visar i ordning: "ställningstagandet" (referensen), "Organisationen", "Kvinna", "Man" och sedan varje AID-etikett med ≥5 personer</li></ul>
                     
                         <h3 class="pr-ned-14">Löneskillnad och könsfördelning</h3>

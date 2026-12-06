@@ -6,10 +6,13 @@
  * körs vid 25 i tests/ktroskel-invarianter-25.test.js, med sakliga skäl (I8): förberedelsen tar omkring en minut,
  * så de två förberedelserna ligger i var sin fil.
  */
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
+import { JSDOM } from 'jsdom';
 import { createAppWindow } from './helpers/app-harness.js';
-import { normalisera, oppnaFlik, iExport, byggKonDataset, KON_KOSTNAD, MELLAN, SMA, KON_BAS, KON_KV, KON_MA, ENSAM, KON_GAP, KON_GAP_1, KON_DOLDA, fonsterKon, harNagon, laddaXlsx, fangaBocker, sammanhang, SENT_MELLAN, SENT_SMA, X_KV, X_MA, PAR_KV, PAR_MA } from './helpers/ktroskel-rigg.js';
+import { normalisera, oppnaFlik, iExport, byggKonDataset, KON_KOSTNAD, MELLAN, SMA, KON_BAS, KON_KV, KON_MA, ENSAM, KON_GAP, KON_GAP_1, KON_DOLDA, fonsterKon, harNagon, laddaXlsx, fangaBocker, sammanhang, SENT_MELLAN, SENT_SMA, X_KV, X_MA, PAR_KV, PAR_MA, samlaUtdata, senasteUtvagar, tackningUtvagar } from './helpers/ktroskel-rigg.js';
 import { invariantSvit } from './helpers/ktroskel-invariant.js';
+import { RENSA_BEHALLARE, RENSA_OVRIGT, RENSA_TABELLER } from '../src/app/22-lonedatabehallare.js';
 
 describe('[I1] Löneöversyn visar ingen kostnad för grupper under tröskeln', () => {
     it('individnivån: på skärmen visas jämförelsen också mot få män (skärmen maskerar inget, ADR-51)', () => {
@@ -359,5 +362,58 @@ describe.each([[10, []], [25, SENT_MELLAN]])('[I7] uppdelningen med andra val av
         expect(utdata[0][1]).toContain('Uppdelningen förklarar med variablerna åldersgrupp och BAS, i den ordningen.');
         expect(utdata[1][1]).toContain('B. BAS inom åldersgrupp');
         ingaLackor(utdata);
+    });
+});
+
+// ===================================================================================
+// Täckningsskydd: varje exportväg i src/app/ och varje innerHTML-behållare i .view-panel
+// ska antingen täckas av k-riggen / tomFlikarUtom eller finnas i ett uttryckligt undantag.
+// ===================================================================================
+describe('[I4] riggens täckning av exportvägar och behållare i tomFlikarUtom', () => {
+    it('varje väg ut i källan täcks av samlaUtdata eller RIGG_UTVAG_UNDANTAG', async () => {
+        const utvagar = senasteUtvagar() ?? (await samlaUtdata(fonsterKon(null))).utvagar;
+        const { saknade, oanvandaUndantag } = tackningUtvagar(utvagar);
+        expect(oanvandaUndantag, 'undantag i RIGG_UTVAG_UNDANTAG som saknar väg ut').toEqual([]);
+        expect(saknade, 'exportvägar i källan som saknas i samlaUtdata').toEqual([]);
+    }, 300000);
+
+    it('varje innerHTML-behållare i .view-panel täcks av tomFlikarUtom eller ett uttryckligt undantag', () => {
+        const BEHALLARE_UNDANTAG = {
+            'avsnitt-ov-kvalitet': 'inläsningskontrollens kvalitetsavsnitt i Filer och kvalitet (inga lönemått)',
+            'data-status': 'statusrad för inläst fil/demo i Filer och kvalitet (inga lönemått)',
+            'explore-filter-chips': 'användarens filterkontroller i Utforska (behålls vid tröskeländring)',
+            'explore-urval-grupp': 'användarens gruppurval i Utforska (behålls vid tröskeländring)',
+            'explore-urval-villkor': 'användarens villkorsurval i Utforska (behålls vid tröskeländring)',
+            'forecast-par-not': 'not om borttaget scenario i Löneöversyn (inga lönemått, ska kvarstå efter tröskeländring)',
+            'info-tab-content': 'statisk hjälptext i Om verktyget (inga lönemått)',
+            'paket-info': 'status för organisationspaket i Filer och kvalitet (inga lönemått)',
+            'paket-status': 'statusmeddelande för organisationspaket i Filer och kvalitet (inga lönemått)',
+            'prio-empty-text': 'statisk hjälptext i Prioritering när referens saknas (inga lönemått)',
+            'rapport-urval': 'användarens val av rapportavsnitt i Exportera (inga lönemått)',
+            'referens-status': 'status för inläst referensfil i Filer och kvalitet (inga lönemått)',
+            'stat-paygap': 'nyckeltal på Översikt (ritas om direkt vid tröskeländring)',
+            'underlagets-kvalitet': 'inläsningskontrollens kvalitetsruta i Filer och kvalitet (inga lönemått)',
+            'underlagets-kvalitet-rader': 'inläsningskontrollens kvalitetsrader i Filer och kvalitet (inga lönemått)',
+            'underlagets-kvalitet-status': 'inläsningskontrollens sammanfattning i Filer och kvalitet (inga lönemått)',
+        };
+        const html = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+        const d = new JSDOM(html).window.document;
+        const kanda = new Set([...RENSA_BEHALLARE, ...RENSA_OVRIGT, ...RENSA_TABELLER]);
+        const dir = new URL('../src/app/', import.meta.url);
+        const skrivna = new Set();
+        for (const fil of readdirSync(dir).filter(f => f.endsWith('.js'))) {
+            const src = readFileSync(new URL(fil, dir), 'utf8');
+            for (const m of src.matchAll(/getElementById\(\s*['"]([a-zA-Z0-9_-]+)['"]\s*\)[^;\n]*\.innerHTML\s*[+]?=/g)) skrivna.add(m[1]);
+            for (const m of src.matchAll(/const\s+(\w+)\s*=\s*document\.getElementById\(\s*['"]([a-zA-Z0-9_-]+)['"]\s*\)/g)) {
+                if (new RegExp(`\\b${m[1]}\\b[^;\\n]*\\.innerHTML\\s*[+]?=`).test(src)) skrivna.add(m[2]);
+            }
+        }
+        const iVy = new Set([...skrivna].filter(id => d.getElementById(id)?.closest('.view-panel')));
+        const rensasAutomatiskt = el => el.matches('[id^="chart-"]:not(.chart-export-meny), [id$="-diagram"], .insight-box, .slutsatser, .urvalsrad:not(#ak-urval)')
+            || [...kanda].some(id => el.closest(`#${id}`));
+        const oanvanda = Object.keys(BEHALLARE_UNDANTAG).filter(id => !iVy.has(id));
+        const otackta = [...iVy].filter(id => !kanda.has(id) && !rensasAutomatiskt(d.getElementById(id)) && !BEHALLARE_UNDANTAG[id]).sort();
+        expect(oanvanda, 'undantag i BEHALLARE_UNDANTAG som inte skrivs i .view-panel').toEqual([]);
+        expect(otackta, 'innerHTML-behållare i .view-panel som saknas i tomFlikarUtom').toEqual([]);
     });
 });

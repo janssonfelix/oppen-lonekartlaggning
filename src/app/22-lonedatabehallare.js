@@ -8,4 +8,8 @@ export const RENSA_BEHALLARE = ['struktur-representation', 'struktur-distributio
 export const RENSA_TABELLER = ['rapport-table', 'matrix-table', 'la-oversikt', 'pag-avvikelse-tabell', 'paygap-table', 'skevhet-table', 'benchmark-table', 'prio-table'];
 export const RENSA_OVRIGT = ['action-checklist-container', 'data-validation-report', 'snapshot-comparison', 'consistency-banner-container', 'process-tracker', 'likvardighet-content', 'forklaringsmodell-panel', 'regression-card', 'blinder-oaxaca-card', 'handlingsplan-tbody', 'livscykel-content', 'lonepolitik-content', 'ref-overblick', 'jmf-slutsatser', 'robusthet-body', 'fardigcheck-body', 'rapportunderlag-innehall', 'gap-uppdelning-innehall', 'pag-innehall', 'att-gora-borja', 'aidbas-lika', 'aidbas-individ', 'aidbas-likvardigt', 'aidbas-hierarki', 'ut-alla-grupper',
     'forecast-threshold-result', 'forecast-sensitivity', 'forecast-rem-result',   // Löneöversyns knappresultat
+    'forecast-lutning-tabell', 'forecast-meter', 'forecast-scenarios', 'forecast-targets',
+    'prio-consequence-panel', 'prio-cost-summary', 'prio-pareto-summary',
+    'arsjamforelse', 'forhandskontroll', 'handlingsplan-seed-note',
+    'la-oversikt-not', 'skevhet-lador-not', 'explore-note',
     'dossier-body', 'basdossier-body', 'evidence-modal-content', 'skal-body'];   // dialogerna med gruppens tal

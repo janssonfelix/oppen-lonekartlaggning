@@ -19,7 +19,7 @@ och upprepas inte här (avsnitt 9).
 | OLS med HC3, t-fördelningen och normalfördelningen | `src/lib/stat.js` |
 | Adaptrarna som läser appens tillstånd (`hamtaData()`, `statGolv()`, förklaringsmodellen, `harAlder()`) | `src/app/50-regressionsmodeller.js` |
 | Regressionskortets vymodell (ADR-99): stegen och budgeten efter tröskeln, kronexemplet, ansvarsraden, slutsatsen, BH-korrigeringen och signalen per BAS-intervall, BAS-effekterna efter tröskeln, varningarna om underlaget och tolkningen av gapet längs lönefördelningen | `src/lib/vymodell-regressionskort.js` (`vymodellRegressionskort`) |
-| Huvudregressionens adapter (`korOLSRegression`), modellpanelen, kvantilregressionens intervall och det som ritar regressionskortet (`ritaRegressionskort`) | `src/app/51-lika-arbete-regressionskort.js` |
+| Huvudregressionens adapter (`korOLSRegression`) och det som ritar regressionskortet (`ritaRegressionskort`); modellpanelen, kvantilregressionens intervall och Blinder-Oaxaca-kortet i `src/app/51-regression-paneler.js` | `src/app/51-lika-arbete-regressionskort.js` |
 | Livscykelanalysens vymodell: nivåerna per BAS-intervall efter tröskeln, kurvan, mönstret och jämförelsen med huvudmodellen | `src/lib/vymodell-livscykel.js` (`vymodellLivscykel`); ritas av `ritaLivscykel` i `src/app/52-livscykel.js` |
 | Noteringen om en bortvald variabel | `src/lib/rapportunderlag.js` (`bortvaltNotering`) |
 | Var uppstår löneskillnaden? | `src/lib/gapuppdelning.js`, `src/app/68-var-uppstar-gapet.js` |
@@ -324,7 +324,7 @@ konvergerad när könskoefficientens egen ändring är under 1e-5 (`konKonverger
 (`ejKonvergerat` i `kvantilVymodell`).
 
 **Intervallen.** `kvantilBootstrap` i `src/lib/osakerhet.js` (i appen adaptern `_regKvantilBootstrap`, anropad av
-`_regKvantilBerakna` i `51-lika-arbete-regressionskort.js`) ger ett percentil-bootstrap-intervall för `konPct` vid
+`_regKvantilBerakna` i `51-regression-paneler.js`) ger ett percentil-bootstrap-intervall för `konPct` vid
 varje τ och för skillnaden P90 − P10: **B = 200** omsamplingar (`KVANTIL_KI_B`) av raderna med återläggning, seedade ur datat så att intervallet blir detsamma varje gång. Raderna
 sorteras först på en fast, fullständig nyckel (lön, kön, BAS-intervall, ålder, AID, yrke, ansvarsgrupp), så att
 omsamplingarna beror på raderna och inte på deras ordning i filen (ADR-86); två rader som är lika i nyckeln är

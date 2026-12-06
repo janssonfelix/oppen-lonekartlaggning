@@ -201,8 +201,9 @@ export function tomFlikarUtom(utom = new Set()) {
     const ska = el => { const flik = _egFlikFor(el); return !!flik && !utom.has(flik); };
     for (const id of [...RENSA_BEHALLARE, ...RENSA_OVRIGT]) { const el = document.getElementById(id); if (el && ska(el)) el.innerHTML = ''; }
     for (const id of RENSA_TABELLER) { const tb = document.querySelector(`#${id} tbody`); if (tb && ska(tb)) tb.innerHTML = ''; }
+    document.querySelectorAll('.view-panel table.data-table tbody').forEach(tb => { if (ska(tb) && !tb.closest('#hp-samverkan')) tb.innerHTML = ''; });
     for (const el of [..._rfBehallare]) if (!el.isConnected || ska(el)) { rensaFigur(el); el.innerHTML = ''; }
-    document.querySelectorAll('.view-panel [id^="chart-"]:not(.chart-export-meny)').forEach(el => { if (ska(el)) el.innerHTML = ''; });
+    document.querySelectorAll('.view-panel [id^="chart-"]:not(.chart-export-meny), .view-panel [id$="-diagram"], .view-panel .insight-box').forEach(el => { if (ska(el)) el.innerHTML = ''; });
     document.querySelectorAll('.view-panel .slutsatser, .view-panel .urvalsrad:not(#ak-urval)').forEach(el => { if (ska(el)) el.innerHTML = ''; });
     { const t = document.getElementById('ak-urval-text'); if (t && ska(t)) t.textContent = ''; }   // väljaren i samma rad hör till sidan
     document.querySelectorAll('.view-panel .avsnitt-nyckel').forEach(el => { if (ska(el)) { el.textContent = ''; el.classList.remove('ar-kritisk', 'ar-granska'); } });

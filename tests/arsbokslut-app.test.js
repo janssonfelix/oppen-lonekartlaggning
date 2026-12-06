@@ -222,7 +222,7 @@ describe('lönespridningen i bokslutet, i panelen och i rapportens tabell per BA
         w.__ritaFlik('arbetet');
         const tab = w.document.getElementById('arsjamforelse-bas');
         const forsta = [...tab.querySelectorAll('thead tr:first-child th')].map(th => th.textContent.trim());
-        expect(forsta.at(-1)).toBe('Lönespridning');
+        expect(forsta.at(-1)).toBe('Lönespridning ((P90 − P10) / median)');
         const rad = tab.querySelector('tbody tr');
         const celler = [...rad.cells].map(c => c.textContent.trim().replace(/\s+/g, ' '));
         expect(celler.at(-2)).toBe('50 %');
@@ -230,8 +230,8 @@ describe('lönespridningen i bokslutet, i panelen och i rapportens tabell per BA
         expect(celler.at(-1)).toBe(w.eval('svPct')(nu * 100, 0).replace(/\s+/g, ' '));
         const grupp = [...w.document.querySelectorAll('#arsjamforelse table')].find(t => /^AID-etikett/.test(t.querySelector('th').textContent));
         expect(grupp).toBeTruthy();
-        expect([...grupp.querySelectorAll('thead th')].map(th => th.textContent.trim()).slice(-2)).toEqual([`Lönespridning ${cfg.arsbokslut.ar}`, `Lönespridning ${cfg.arsbokslut.ar + 1}`]);
-        expect(w.document.getElementById('arsjamforelse').textContent).toContain('Lönespridning: (P90 − P10) / median');
+        expect([...grupp.querySelectorAll('thead th')].map(th => th.textContent.trim()).slice(-2)).toEqual([`Lönespridning ((P90 − P10) / median) ${cfg.arsbokslut.ar}`, `Lönespridning ((P90 − P10) / median) ${cfg.arsbokslut.ar + 1}`]);
+        expect(w.document.getElementById('arsjamforelse').textContent).toContain('Lönespridning ((P90 − P10) / median):');
     });
 
     it('rapportens tabell per BAS-intervall har kolumnen Lönespridning; en äldre fil utan fältet visar streck för förra året', () => {
@@ -241,7 +241,7 @@ describe('lönespridningen i bokslutet, i panelen och i rapportens tabell per BA
         const avsnitt = w.eval('rapportModell()').avsnitt.find(x => x.id === 'arsjamforelse');
         const i = avsnitt.delar.findIndex(p => p.typ === 'rubrik' && p.text === 'Löneutveckling per BAS-intervall');
         const tab = avsnitt.delar.slice(i).find(p => p.typ === 'tabell');
-        expect(tab.kolumner.map(c => c.rubrik)).toEqual(['BAS-intervall', 'Antal', 'P10', 'Median', 'P90', 'Lönespridning']);
+        expect(tab.kolumner.map(c => c.rubrik)).toEqual(['BAS-intervall', 'Antal', 'P10', 'Median', 'P90', 'Lönespridning ((P90 − P10) / median)']);
         const s1 = tab.rader.find(r => r[0] === `BAS ${STORA[0]}`);
         expect(w.eval('rmCell')(s1[5], 'text')).toMatch(/^– till \d+\s%$/);
         // Panelen visar streck för förra året.

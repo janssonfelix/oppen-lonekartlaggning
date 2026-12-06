@@ -567,7 +567,10 @@ i `tests/start-och-meny-app.test.js` kräver att varje sådan väg har gått gen
 inte bär något ur lönefilen (organisationspaketet och organisationsfilen, CSV-mallen, importprofilen); en ny väg ut
 fäller provet tills den förs in. Svepet och `samlaUtdata` delar förteckningen över arbetsböcker (`ARBETSBOCKER`) och
 utskriftsfönstren (`data-print-view`); övriga vägar i `samlaUtdata` räknas upp ur sidan (CSV-knapparna) och ur
-diagramkärnans register (avsnitt 11).
+diagramkärnans register (avsnitt 11). Dessutom prövar `tests/ktroskel-invarianter.test.js` (`tackningUtvagar` i
+`tests/helpers/ktroskel-rigg.js`) att varje väg ut som `utvagarIKallan` hittar i `src/app/` antingen täcks av
+`samlaUtdata` eller finns i den dokumenterade undantagslistan `RIGG_UTVAG_UNDANTAG`, samt att behållar-ID:n som skrivs
+med `innerHTML` inne i `.view-panel` täcks av `tomFlikarUtom` eller ett uttryckligt undantag.
 
 | Utdata | Regel | Vakt |
 |---|---|---|
@@ -705,9 +708,9 @@ inställningen (standardvärdet).
 - **Undantagen ligger utanför.** Likvärdigt arbete i fliken, Tabeller och egna vyer med rutan, Personer att granska,
   extremvärdeslistan och låddiagrammet per kön söks inte igenom (avsnitt 4).
 - **Exportvägarna i riggen.** `samlaUtdata` räknar upp exporterna; flikarna tas ur menyn, diagrammen ur diagramkärnans
-  register och tabellerna ur CSV-knapparna. Att varje väg ut i källan finns med prövas av demosvepet (avsnitt 9), inte
-  av I4: en ny export som förs in i svepet men inte i `samlaUtdata` prövas inte mot tröskeln. Definition of Done kräver
-  att den läggs till i riggen (`.github/CONTRIBUTING.md` punkt 3).
+  register och tabellerna ur CSV-knapparna. `tackningUtvagar` i `tests/ktroskel-invarianter.test.js` prövar att varje
+  väg ut som `utvagarIKallan` hittar i källan antingen nås av `samlaUtdata` eller finns i `RIGG_UTVAG_UNDANTAG`.
+  Definition of Done kräver att en ny löneexport läggs till i riggen (`.github/CONTRIBUTING.md` punkt 3).
 - **Riktade rader på små grupper.** Riggen lägger inga egna riktade rader i Löneöversyn; regel R2 prövas för sig.
   Riggens underlag har heller inga kandidatpar i likvärdigt arbete, så Löneöversyns förslag (ADR-69) prövas inte av
   I4 utan av `tests/loneoversyn-forslag-troskel.test.js`. Ett par med en grupp under tröskeln i riggen skulle ändra
@@ -744,9 +747,11 @@ inställningen (standardvärdet).
   - En Excel-fil läses in med hela bladet, alla kolumner, i minnet innan fälten plockas ut (`_xlsxTillObjekt` i
     `32-filinlasning.js`); en CSV-fil läses rad för rad. Det som inte är godkända fält släpps när inläsningen är klar.
   - När tröskeln ändras tömmer `tomFlikarUtom` de flikar som inte syns efter listorna i `22-lonedatabehallare.js`
-    (`RENSA_*`), inte genom att ställa dem tillbaka till startläget, så att användarens val i fält och filter står kvar.
-    Procentandelar, R² och belopp i Mkr i en dold flik töms inte; vakten (avsnitt 10) söker belopp i kronor, och
-    exportgrinden ritar om fliken innan något läses ur den.
+    (`RENSA_*`) samt automatiskt `tbody` i `.view-panel table.data-table` (utom `#hp-samverkan`) och dynamiska
+    diagram- och resultatbehållare, inte genom att ställa dem tillbaka till startläget, så att användarens val i fält
+    och filter står kvar. `tests/ktroskel-invarianter.test.js` vaktar att `innerHTML`-behållare i `.view-panel` täcks
+    av `tomFlikarUtom` eller ett uttryckligt undantag. Procentandelar, R² och belopp i Mkr i en dold flik töms inte;
+    vakten (avsnitt 10) söker belopp i kronor, och exportgrinden ritar om fliken innan något läses ur den.
 - **Andra slag av utdata.** Tabellerna med CSV-knapp räknas upp ur knapparna i sidan (`[data-csv-table]`), inte ur ett
   register. Varje tabell läses genom exportgrinden med sitt id, så en omritning gör inte att den hoppas över, men en
   tabell vars knapp inte står i sidan när riggen läser (bara efter ett val eller i en dialog) kommer inte med, och inget

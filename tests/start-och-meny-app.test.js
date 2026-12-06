@@ -428,6 +428,7 @@ describe('demoläget märks i allt som lämnar verktyget', () => {
         const UNDANTAG = {
             '29-organisationspaket.js': 'organisationspaketet och verktygsfilen: inställningar och referens, inget ur lönefilen',
             '32-filinlasning.js': 'CSV-mallen och paketet ur organisationsfilen: rubriker och inställningar, inget ur lönefilen',
+            '32-kolumnmappning.js laggTillImportprofilIPaket': 'importprofilen i organisationspaketet: rubriker och rader utan lönemått',
             '86-installningar.js': 'importprofilen: rubriknamn, inga lönemått (k-riggen prövar innehållet)',
             '12-tillstand.js reserv': 'reserven när webbläsaren saknar urklippets API: samma text som svepet kopierar',
         };

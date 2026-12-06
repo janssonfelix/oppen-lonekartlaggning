@@ -224,6 +224,32 @@ export function noteraUtvag(w) {
     }
 }
 
+/**
+ * Utgångar i src/app/ (funna av utvagarIKallan) som medvetet inte körs av samlaUtdata:
+ * icke-löneexporter eller dokumenterade undantag. Varje annan utgång ska nås av riggen.
+ */
+export const RIGG_UTVAG_UNDANTAG = {
+    '11-diagramexport.js': 'diagrambilden (SVG/PNG): bilders innehåll prövas inte i riggen (avsnitt 11); diagramdatan prövas av __diagramexportRader',
+    '12-tillstand.js reserv': 'reserven när webbläsaren saknar urklippets API: samma text som kopieraTextTillUrklipp',
+    '29-organisationspaket.js': 'organisationspaketet och verktygsfilen: inställningar och referens, inget ur lönefilen',
+    '32-filinlasning.js': 'CSV-mallen och paketet ur organisationsfilen: rubriker och inställningar, inget ur lönefilen',
+    '32-kolumnmappning.js laggTillImportprofilIPaket': 'importprofilen i organisationspaketet: rubriker och rader utan lönemått',
+    '34-likvardigt-arbete.js': 'fliken Likvärdigt arbete är ett dokumenterat undantag från tröskeln (avsnitt 4)',
+    '86-installningar.js': 'importprofilen som JSON: rubriknamn, inga lönemått (innehållet prövas av importprofilExport i samlaUtdata)',
+};
+
+let _senasteUtvagar = null;
+export const senasteUtvagar = () => _senasteUtvagar;
+/** Utgångar i källan utan täckning i `utvagar` eller `RIGG_UTVAG_UNDANTAG`, samt undantag som inte längre finns i källan. */
+export function tackningUtvagar(utvagar) {
+    const kalla = utvagarIKallan();
+    const undantagen = u => RIGG_UTVAG_UNDANTAG[u.fil] || RIGG_UTVAG_UNDANTAG[`${u.fil} ${u.funktion}`];
+    return {
+        saknade: kalla.filter(u => !undantagen(u) && !utvagar.has(u.fran)).map(u => `${u.fil} ${u.funktion}`),
+        oanvandaUndantag: Object.keys(RIGG_UTVAG_UNDANTAG).filter(n => !kalla.some(u => [u.fil, `${u.fil} ${u.funktion}`].includes(n))),
+    };
+}
+
 // Varje arbetsbok som en export skriver, som { filnamn: text } (ett blad per stycke, celler åtskilda med " | ").
 export function fangaBocker(w, kor) {
     const ut = {};
@@ -305,6 +331,13 @@ export async function samlaUtdata(w) {
     const lagg = (namn, text) => ut.push([namn, utanTid(String(text ?? '')).split('\n').map(normalisera).join('\n')]);
     await laddaXlsx(w);
     w.URL.createObjectURL = () => 'blob:x';
+    let zipKlar = false;
+    w.HTMLAnchorElement.prototype.click = function () { noteraUtvag(w); if (/\.zip$/.test(this.download)) zipKlar = true; };
+    w.print = () => { noteraUtvag(w); };
+    w.ClipboardItem = class { constructor(delar) { this.delar = delar; } };
+    Object.defineProperty(w.navigator, 'clipboard', { configurable: true, value: {
+        writeText: () => { noteraUtvag(w); return Promise.resolve(); },
+        write: async () => { noteraUtvag(w); } } });
     // Förhandskontrollen som efter en inläsning: tio rader med märkorden som råvärden, en oanvänd kolumn och två
     // varningar (personnamn i fältet för AID-etikett, med antal och radnummer, och ålder ur födelseår), så att de syns i
     // Filer och kvalitet och i Att göra.
@@ -417,18 +450,29 @@ export async function samlaUtdata(w) {
     // ZIP-filens Excel-fil (alla flikar): arbetsboken fångas när den skrivs till zip-filen.
     const zipBocker = [];
     const skriv = w.XLSX.write;
-    w.XLSX.write = (wb, opt) => { zipBocker.push(wb); return skriv(wb, opt); };
+    w.XLSX.write = (wb, opt) => { noteraUtvag(w); zipBocker.push(wb); return skriv(wb, opt); };
     w.JSZip = class { file() {} generateAsync() { return Promise.resolve(new w.Blob(['x'])); } };
     // ZIP-filen ritar flikar och bilder i flera steg: vägarna nedan väntar tills den är nedladdad, annars ritar den om
     // flikar medan rapportens bilder görs.
-    let zipKlar = false;
-    w.HTMLAnchorElement.prototype.click = function () { if (/\.zip$/.test(this.download)) zipKlar = true; };
     d.getElementById('btn-export-zip').click();
     for (let i = 0; i < 3000 && !zipKlar; i++) await new Promise(r => setTimeout(r, 20));
     if (!zipKlar) throw new Error('ZIP: filen laddades inte ner');
     w.XLSX.write = skriv;
     if (!zipBocker.length) throw new Error('ZIP: Excel-filen skrevs inte');
     for (const wb of zipBocker) lagg('ZIP Excel-filen', wb.SheetNames.map(b => `[${b}]\n` + w.XLSX.utils.sheet_to_json(wb.Sheets[b], { header: 1, raw: true }).map(r => r.join(' | ')).join('\n')).join('\n'));
+    // Övriga utgångar som samlaUtdata annars läser via modellfunktioner, så att alla exportvägar noteras i __utvagar.
+    d.getElementById('btn-config-save').click();
+    await w.eval('exportWordUtkast()');
+    d.querySelector('[data-csv-table]')?.click();
+    d.getElementById('struktur-narrative-copy').click();
+    const origBild = w.figurTillBild;
+    w.figurTillBild = () => Promise.resolve('data:image/png;base64,AAAA');
+    try {
+        for (const sel of ['#btn-ru-kopiera-avsnitt', '[data-rapport-kopiera]', '[data-rapport-diagram]']) {
+            d.querySelector(sel)?.click();
+            await new Promise(r => setTimeout(r, 50));
+        }
+    } finally { w.figurTillBild = origBild; }
 
     // Varje tabell med CSV-knapp och varje ritat diagram, utom de undantagna vyerna (Utforska prövas med rutan av).
     const undantagen = el => !!el.closest(DIAGRAM_UNDANTAGNA_VYER);
@@ -512,6 +556,8 @@ export async function samlaUtdata(w) {
             lagg(`diagramdata: ${id} (med bokslut)`, diagramText(el ? w.__diagramexportRader(el) : [], !!d.getElementById(id)?._figur));
         }
     });
+    _senasteUtvagar = w.__utvagar ?? new Set();
+    ut.utvagar = _senasteUtvagar;
     return ut;
 }
 
