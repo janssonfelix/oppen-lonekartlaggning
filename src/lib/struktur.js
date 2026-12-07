@@ -245,12 +245,14 @@ export function histogramKlasser(kv, ma, k) {
  * @param {number} k
  */
 export function strukturMatt(rader, k) {
-    const d = rader || [];
+    const d = (rader || []).filter(r => r && r.lon > 0);
     const konOk = konFarRedovisasFor(d, k);
     const kv = d.filter(r => arKvinna(r)).map(r => r.lon);
     const ma = d.filter(r => arMan(r)).map(r => r.lon);
     const totKv = kv.length;
-    const meanGap = (konOk && kv.length && ma.length) ? ((kv.reduce((s, x) => s + x, 0) / kv.length) / (ma.reduce((s, x) => s + x, 0) / ma.length) - 1) * 100 : null;
+    const meanKv = kv.length ? kv.reduce((s, x) => s + x, 0) / kv.length : 0;
+    const meanMa = ma.length ? ma.reduce((s, x) => s + x, 0) / ma.length : 0;
+    const meanGap = (konOk && kv.length && ma.length && meanMa > 0) ? (meanKv / meanMa - 1) * 100 : null;
     const rep = representationPerBas(d, { k });
     const repVisade = rep.filter(g => g.n >= k);
     return {

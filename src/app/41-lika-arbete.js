@@ -627,7 +627,7 @@ function _laRitaUrval() {
     urval.innerHTML = `<span><strong>Hela urvalet</strong> · ${svTal(d.length, 0)} personer</span>${kTroskelLank()}`;
 }
 /** Regressionens skillnad är Värt att granska: KI:t utesluter noll och skillnaden är minst 3 % (ADR-59). */
-export function _laRegGranska(reg) {
+function _laRegGranska(reg) {
     return statusNiva(Math.abs(reg.konPct), isFinite(reg.konPctLow) && isFinite(reg.konPctHigh) ? (reg.konPctLow > 0 || reg.konPctHigh < 0) : null) === 'granska';
 }
 /** Varningen i nyckeltalets verktygstips när ett kön har färre än 10 i regressionsmodellen: talet är då osäkert. */

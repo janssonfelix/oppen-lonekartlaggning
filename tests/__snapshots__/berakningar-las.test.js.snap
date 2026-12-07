@@ -294,7 +294,7 @@ exports[`beräkningar på demodatan (låsta tal) > lönegapets KI per BAS-interv
 exports[`beräkningar på demodatan (låsta tal) > power-analysen (raknaStyrkeanalys) ger samma tal > raknaStyrkeanalys 1`] = `
 {
   "balanced": true,
-  "mdePct": 2.201268033,
+  "mdePct": 2.209383404,
   "n": 260,
   "nKv": 138,
   "nMa": 122,

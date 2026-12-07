@@ -38,6 +38,9 @@ const _UT_ALLA_UTAN = new Set(['utforska', 'dokumentera', 'rapporttext', 'arbete
 
 /** @type {'egna'|'alla'} */
 let _utUnderflik = 'egna';
+
+/** Nollställer underflikens minne vid Rensa all data (26-rensning.js). */
+export function allaDiagramSlapp() { _utUnderflik = 'egna'; }
 // Flikarna vars kopior har fått källans figur ur exportläget under en export: de grupperna ritas om på skärmen när
 // exporten är klar (utAllaDiagramEfterExport). Övriga kopior bär redan skärmens figur.
 const _utKopiaExporterad = new Set();

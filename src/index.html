@@ -476,6 +476,48 @@
 
                     </div>
                     </div>
+                    <!-- Jämför två lönepolitiska målbilder (76-malbild-jamforelse.js) -->
+                    <details class="avsnitt" id="avsnitt-fi-malbild-jmf">
+                    <summary><span class="avsnitt-titel"><h2>Jämför två lönepolitiska målbilder</h2><span class="avsnitt-under">Ladda upp två målbildsfiler (t.ex. från olika år) och jämför direkt — utan krav på lönefil</span></span></summary>
+                    <section class="avsnitt-sektion" aria-label="Jämför två lönepolitiska målbilder">
+                        <p id="malbild-filer-sammanfattning" class="text-dampad-sm marg-0-0-12">Läs in två målbildsfiler (.csv eller .xlsx) för att jämföra dem i Löneläget.</p>
+                        <div class="upload-grid">
+                            <div class="upload-cell optional" id="upload-cell-malbild-a-filer">
+                                <div class="upload-cell-header">
+                                    <h3>Målbild A (utgångsläge)</h3>
+                                    <span class="upload-badge optional">Valfritt</span>
+                                </div>
+                                <div class="file-drop-area" id="drop-area-malbild-a-filer">
+                                    <input type="file" id="file-input-malbild-a-filer" accept=".csv,.xlsx" aria-label="Läs in Målbild A">
+                                    <p>Klicka eller dra <code>.csv</code>/<code>.xlsx</code> hit</p>
+                                </div>
+                                <div id="malbild-a-filer-status" role="status" aria-live="polite" class="status-msg"></div>
+                                <div class="upload-inlast" hidden>
+                                    <p class="upload-filnamn"></p>
+                                    <div class="upload-knappar"><button type="button" class="btn btn-secondary btn-sm" data-byt-fil="file-input-malbild-a-filer">Byt fil</button></div>
+                                </div>
+                            </div>
+                            <div class="upload-cell optional" id="upload-cell-malbild-b-filer">
+                                <div class="upload-cell-header">
+                                    <h3>Målbild B (ny målbild)</h3>
+                                    <span class="upload-badge optional">Valfritt</span>
+                                </div>
+                                <div class="file-drop-area" id="drop-area-malbild-b-filer">
+                                    <input type="file" id="file-input-malbild-b-filer" accept=".csv,.xlsx" aria-label="Läs in Målbild B">
+                                    <p>Klicka eller dra <code>.csv</code>/<code>.xlsx</code> hit</p>
+                                </div>
+                                <div id="malbild-b-filer-status" role="status" aria-live="polite" class="status-msg"></div>
+                                <div class="upload-inlast" hidden>
+                                    <p class="upload-filnamn"></p>
+                                    <div class="upload-knappar"><button type="button" class="btn btn-secondary btn-sm" data-byt-fil="file-input-malbild-b-filer">Byt fil</button></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="rad-bryt-mitt gap-12 marg-t-12">
+                            <button type="button" id="btn-malbild-filer-oppna" class="btn btn-primary btn-sm" data-go-to-tab="benchmark" data-go-to-avsnitt="avsnitt-jmf-malbilder" disabled>Öppna jämförelsen i Löneläget</button>
+                        </div>
+                    </section>
+                    </details>
                     <!-- Förhandskontroll av lönefilen (17-forhandskontroll.js): dold tills en lönefil är inläst. -->
                     <details class="avsnitt" id="avsnitt-fi-forhandskontroll" hidden>
                     <summary><span class="avsnitt-titel"><h2>Förhandskontroll av lönefilen</h2><span class="avsnitt-under">Hur verktyget tolkade filen, rad för rad och i sammandrag</span></span><span class="avsnitt-nyckel" id="nyckel-fi-forhandskontroll"></span></summary>
@@ -1446,6 +1488,66 @@
                     <details class="avsnitt" id="avsnitt-jmf-overblick">
                     <summary><span class="avsnitt-titel"><h2 data-term-template="{Enhet.en} för {enhet.en} — löneläget och statistiken mot ställningstagandet">AID-etikett för AID-etikett — löneläget och statistiken mot ställningstagandet</h2><span class="avsnitt-under" data-term-template="Per {enhet.en}: var lönerna ligger mot ställningstagandet, och var statistiken ligger mot det">Per AID-etikett: var lönerna ligger mot ställningstagandet, och var statistiken ligger mot det</span></span></summary>
                     <div id="ref-overblick"></div>
+                    </details>
+                    <details class="avsnitt" id="avsnitt-jmf-malbilder">
+                    <summary><span class="avsnitt-titel"><h2>Jämför två lönepolitiska målbilder</h2><span class="avsnitt-under">Jämför P10, median, P90 och bandbredd mellan två målbilder — med eller utan lönefil</span></span></summary>
+                    <div class="flik-intro">
+                        <strong>Jämför två lönepolitiska målbilder över tid eller mellan alternativ.</strong>
+                        Ladda upp två filer i samma format som det lönepolitiska ställningstagandet (<code>AID</code> och/eller <code>BAS</code>, <code>P10</code>, <code>Median</code>, <code>P90</code>). Om en lönefil också är inläst visas en konsekvensanalys mot organisationens löner.
+                    </div>
+                    <div class="upload-grid">
+                        <div class="upload-cell optional" id="upload-cell-malbild-a">
+                            <div class="upload-cell-header">
+                                <h3>Målbild A (utgångsläge)</h3>
+                                <span class="upload-badge optional">Valfritt</span>
+                            </div>
+                            <div class="file-drop-area" id="drop-area-malbild-a">
+                                <input type="file" id="file-input-malbild-a" accept=".csv,.xlsx" aria-label="Läs in Målbild A">
+                                <p>Klicka eller dra <code>.csv</code>/<code>.xlsx</code> hit</p>
+                            </div>
+                            <div id="malbild-a-status" role="status" aria-live="polite" class="status-msg"></div>
+                            <div class="upload-inlast" hidden>
+                                <p class="upload-filnamn"></p>
+                                <div class="upload-knappar"><button type="button" class="btn btn-secondary btn-sm" data-byt-fil="file-input-malbild-a">Byt fil</button></div>
+                            </div>
+                            <div id="malbild-a-namn-rad" class="ref-namn-rad" hidden>
+                                <label for="malbild-a-namn">Etikett för Målbild A</label>
+                                <input type="text" id="malbild-a-namn" class="form-select" maxlength="100" autocomplete="off">
+                                <p id="malbild-a-namn-fel" class="upload-namn-fel" role="alert" hidden></p>
+                            </div>
+                            <button type="button" id="btn-malbild-a-hamta-policy" class="btn btn-secondary btn-sm marg-t-8" hidden>Hämta inläst ställningstagande</button>
+                        </div>
+                        <div class="upload-cell optional" id="upload-cell-malbild-b">
+                            <div class="upload-cell-header">
+                                <h3>Målbild B (ny målbild)</h3>
+                                <span class="upload-badge optional">Valfritt</span>
+                            </div>
+                            <div class="file-drop-area" id="drop-area-malbild-b">
+                                <input type="file" id="file-input-malbild-b" accept=".csv,.xlsx" aria-label="Läs in Målbild B">
+                                <p>Klicka eller dra <code>.csv</code>/<code>.xlsx</code> hit</p>
+                            </div>
+                            <div id="malbild-b-status" role="status" aria-live="polite" class="status-msg"></div>
+                            <div class="upload-inlast" hidden>
+                                <p class="upload-filnamn"></p>
+                                <div class="upload-knappar"><button type="button" class="btn btn-secondary btn-sm" data-byt-fil="file-input-malbild-b">Byt fil</button></div>
+                            </div>
+                            <div id="malbild-b-namn-rad" class="ref-namn-rad" hidden>
+                                <label for="malbild-b-namn">Etikett för Målbild B</label>
+                                <input type="text" id="malbild-b-namn" class="form-select" maxlength="100" autocomplete="off">
+                                <p id="malbild-b-namn-fel" class="upload-namn-fel" role="alert" hidden></p>
+                            </div>
+                            <button type="button" id="btn-malbild-b-hamta-policy" class="btn btn-secondary btn-sm marg-t-8" hidden>Hämta inläst ställningstagande</button>
+                        </div>
+                    </div>
+                    <div class="rad-bryt-mitt gap-12 marg-t-12">
+                        <button type="button" id="btn-malbild-byt" class="btn btn-secondary btn-sm" disabled>Byt plats på A och B</button>
+                        <button type="button" id="btn-malbild-rensa" class="btn btn-secondary btn-sm" disabled>Rensa målbildsjämförelsen</button>
+                    </div>
+                    <div id="malbild-jmf-innehall"></div>
+                    <div id="malbild-jmf-konsekvens" class="card marg-t-16" hidden>
+                        <table id="malbild-konsekvens-kon-table" class="data-table fs-sm"><thead></thead><tbody></tbody></table>
+                        <table id="malbild-konsekvens-table" class="data-table fs-sm"><thead></thead><tbody></tbody></table>
+                    </div>
                     </details>
                 </div>
 

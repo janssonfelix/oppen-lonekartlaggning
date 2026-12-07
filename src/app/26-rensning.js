@@ -33,6 +33,9 @@ import { _rmMinneSlapp } from './58-rapportmodell.js';
 import { bes8Stod, bes8Uppdatera } from './61-regler-och-praxis.js';
 import { rapportunderlagSlapp } from './67-rapportunderlag.js';
 import { utforskaSlappMinne, utforskaSynkaSmaLas } from './70-utforska.js';
+import { allaDiagramSlapp } from './74-alla-diagram.js';
+import { lonepolitikSlapp } from './75-lonepolitik.js';
+import { malbildJmfSlapp } from './76-malbild-jamforelse.js';
 import { stangGruppdossier } from './80-gruppdossier.js';
 import { basdossierSlapp, stangBasdossier } from './81-basdossier.js';
 import { dokumenteraSlapp } from './85-robusthet-fardigcheck.js';
@@ -150,6 +153,9 @@ export function _rensaAllData({ inbakat = true } = {}) {
     dokumenteraSlapp();
     rapportunderlagSlapp();
     organisationsfilSlapp();
+    allaDiagramSlapp();
+    lonepolitikSlapp();
+    malbildJmfSlapp();
     filinlasningRensa();
     _hpDemoNycklar.clear();
     // Dialogerna stängs: en öppen dialog får inte stå kvar på skärmen efter rensningen vid inaktivitet. De med en

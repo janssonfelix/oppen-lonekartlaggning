@@ -111,7 +111,7 @@ describe('Lönepolitik är avsnitt två i Löneläget', () => {
         expect(d.getElementById('tab-benchmark').textContent.trim()).toBe('Löneläget');
         expect(w.eval("flikMal('lonepolitik')")).toBe('benchmark');
         w.__ritaFlik('lonepolitik');
-        expect([...d.querySelectorAll('#view-benchmark > details.avsnitt')].map(a => a.id)).toEqual(['avsnitt-jmf-bandkartor', 'avsnitt-jmf-stallningstagande', 'avsnitt-jmf-statistik', 'avsnitt-jmf-overblick']);
+        expect([...d.querySelectorAll('#view-benchmark > details.avsnitt')].map(a => a.id)).toEqual(['avsnitt-jmf-bandkartor', 'avsnitt-jmf-stallningstagande', 'avsnitt-jmf-statistik', 'avsnitt-jmf-overblick', 'avsnitt-jmf-malbilder']);
         expect(d.querySelector('#avsnitt-jmf-stallningstagande #lonepolitik-content').textContent).toMatch(/AID-etiketter mot sitt spann/);
         expect(d.querySelector('.benchmark-metric-btn')).toBeNull();
         expect(d.querySelector('#avsnitt-jmf-statistik').textContent).toMatch(/Jämförelsestatistik saknas/);
@@ -259,7 +259,7 @@ describe('Löneläget: överblicken med bandkartan och statistikens spann', () =
     };
     it('ordningen: Överblick, Mot ställningstagandet, Mot jämförelsestatistiken, Yrkesgrupp för yrkesgrupp; bara överblicken öppen', () => {
         const w = medBlandad();
-        expect(avsnitt(w).map(a => a.id)).toEqual(['avsnitt-jmf-bandkartor', 'avsnitt-jmf-stallningstagande', 'avsnitt-jmf-statistik', 'avsnitt-jmf-overblick']);
+        expect(avsnitt(w).map(a => a.id)).toEqual(['avsnitt-jmf-bandkartor', 'avsnitt-jmf-stallningstagande', 'avsnitt-jmf-statistik', 'avsnitt-jmf-overblick', 'avsnitt-jmf-malbilder']);
         expect(avsnitt(w).filter(a => a.open).map(a => a.id)).toEqual(['avsnitt-jmf-bandkartor']);
         expect(el(w, 'avsnitt-jmf-overblick').querySelector('h2').textContent).toMatch(/^AID-etikett för AID-etikett/);
         expect(el(w, 'avsnitt-jmf-bandkartor').querySelector('h2').textContent).toMatch(/^Överblick/);

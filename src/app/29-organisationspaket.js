@@ -49,7 +49,7 @@ function _paketLasText(las) {
 
 // Prioriteringens fält för PO-påslag och period speglar state.costSettings; annars skriver
 // nästa ändring i fälten tillbaka de gamla värdena.
-export function _synkaKostnadsfalt() {
+function _synkaKostnadsfalt() {
     const po = document.getElementById('prio-po-pct');
     const man = document.getElementById('prio-cost-months');
     if (po) /** @type {HTMLInputElement} */ (po).value = state.costSettings.poPct;

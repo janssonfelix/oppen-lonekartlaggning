@@ -805,7 +805,7 @@ export function rmBesked(m) {
  * Ritas diagramdelen? Fliken som äger diagrammet ritas först, en gång per flik i `ritade`. Provet för filerna
  * (rmDiagramBild).
  */
-export function rmDiagramRitas(del, ritade = new Set()) {
+function rmDiagramRitas(del, ritade = new Set()) {
     if (del.flik && !ritade.has(del.flik)) { ritade.add(del.flik); try { ritaFlik(del.flik); } catch (e) { rapporteraFel(`rapportens diagram (${del.flik})`, e); } }
     const el = document.getElementById(del.id);
     return !!el && diagramRitat(el);

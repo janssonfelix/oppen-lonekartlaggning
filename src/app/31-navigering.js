@@ -35,6 +35,7 @@ import { ritaUtforska } from './70-utforska.js';
 import { ritaArsjamforelse } from './73-arsbokslut.js';
 import { utAllaDiagramVidRitning, utVisaUnderflikFor } from './74-alla-diagram.js';
 import { ritaLonepolitik } from './75-lonepolitik.js';
+import { ritaMalbildJamforelse, synkaMalbildFilerKort } from './76-malbild-jamforelse.js';
 import { ritaKvalitetssakring } from './85-robusthet-fardigcheck.js';
 import { sidindexBygg, sidindexGaTill } from './89-sidindex.js';
 
@@ -321,7 +322,7 @@ export function flikMal(namn) { return FLIKALIAS[namn] || namn; }
 export function menynamn(flik) { return (document.querySelector(`.nav-item[data-tab="${flik}"]`)?.textContent || flik).trim(); }
 /** Flikarna som kräver lönefilen: knapparna med `data-lonefil` i index.html, som också är låsta från start. Låses vid
  *  Rensa all data (26-rensning.js) och låses upp av `lasUppFlikar`. */
-export function lonefilsflikar() { return document.querySelectorAll('.nav-item[data-lonefil]'); }
+function lonefilsflikar() { return document.querySelectorAll('.nav-item[data-lonefil]'); }
 export function lasUppFlikar() {
     // Löneläget (tab-benchmark) kräver dessutom ställningstagandet eller jämförelsestatistiken: synkaJamforelseFlik
     // nedan låser upp eller döljer den.
@@ -397,13 +398,24 @@ function _ritaUtanAlder(target, utan) {
 function _ritaFlik(target) {
     target = flikMal(target);
     const d = hamtaData();
-    _ritaIngetUnderlag(target, !d.length);
+    const harMalbildJmf = (state.malbildJmf?.a?.length > 0) || (state.malbildJmf?.b?.length > 0);
+    _ritaIngetUnderlag(target, !d.length && !(target === 'benchmark' && harMalbildJmf));
     if (target === "kon") _ritaUtanAlder(target, d.length > 0 && !harAlder());
     if (target === "kon" && d.length) {
         const s = document.getElementById("bas-select-kon"); if (s) ritaAlderOchLon(/** @type {HTMLInputElement} */ (s).value); ritaLivscykel();
         const s2 = document.getElementById("bas-select-demo"); if (s2) ritaAldersstruktur(/** @type {HTMLInputElement} */ (s2).value);
     }
-    else if (target === "benchmark"    && d.length) { ritaReferensOverblick(); ritaLonepolitik(); ritaStatistikLage(); byggJamforelse(); }
+    else if (target === "benchmark" && (d.length || harMalbildJmf)) {
+        const lönedelar = ['jmf-slutsatser', 'avsnitt-jmf-bandkartor', 'avsnitt-jmf-stallningstagande', 'avsnitt-jmf-statistik', 'avsnitt-jmf-overblick'];
+        lönedelar.forEach(id => { const el = document.getElementById(id); if (el) el.hidden = !d.length; });
+        if (d.length) {
+            ritaReferensOverblick(); ritaLonepolitik(); ritaStatistikLage(); byggJamforelse();
+        } else {
+            const jmfAvsnitt = /** @type {HTMLDetailsElement|null} */ (document.getElementById('avsnitt-jmf-malbilder'));
+            if (jmfAvsnitt) jmfAvsnitt.open = true;
+        }
+        ritaMalbildJamforelse();
+    }
     else if (target === "matrix"       && d.length) {
         const reg = korOLSRegression();   // en gång i det här varvet, skickas vidare (ADR-17)
         ritaLikaArbete(laVymodell(), { reg }); ritaPersonerAttGranska(); ritaAidBasLika(); ritaLikaArbeteTopp({ reg });
@@ -432,7 +444,7 @@ function _ritaFlik(target) {
     else if (target === "handlingsplan") ritaHandlingsplan();
     else if (target === "bestammelser") { bes8Uppdatera(); bes8Stod(); }
     // Förhandskontrollen står i Filer och kvalitet också medan en fil väntar på Läs in, innan något är inläst.
-    if (target === "filer") ritaForhandskontroll();
+    if (target === "filer") { ritaForhandskontroll(); synkaMalbildFilerKort(); }
     // Sidans navigering hör till fliken som visas. Ritas en annan flik (t.ex. för att
     // kopiera ett diagram därifrån) ska den synliga flikens rader inte flyttas.
     const aktiv = document.querySelector('.nav-item.active')?.getAttribute('data-tab');

@@ -352,6 +352,16 @@ export async function samlaUtdata(w) {
         mappning: { bas: 'BAS', yrke: 'AID', lon: 'Lön', alder: 'Ålder', kon: 'Kön' }, k: kInstalld() })`);
     // Översikt som efter en inläsning, och en prognos i Löneöversyn så att utfallstabellen finns.
     w.eval('tomStatistikcacher(); ritaAtgardslista(); ritaKartlaggningensSteg(); ritaExtremvarden(); ritaValideringsrapport(); uppdateraAktivFlik();');
+    // Två målbilder baserade på fixturens policy så att målbildsjämförelsens konsekvenstabeller ritas i Löneläget.
+    w.__state.malbildJmf = {
+        a: w.__state.policy.map(p => ({ ...p })),
+        aNamn: 'Målbild A',
+        aFilnamn: 'malbild_a.csv',
+        b: w.__state.policy.map(p => ({ ...p, p10: p.p10 + 500, med: p.med + 500, p90: p.p90 + 500 })),
+        bNamn: 'Målbild B',
+        bFilnamn: 'malbild_b.csv'
+    };
+    w.eval('synkaJamforelseFlik();');
     // Påslaget är 100 %: då är varje grupps kostnad lika med gruppens lönesumma, och kostnaden för en
     // ensam person hennes lön — så att en omaskerad kostnad syns i textsökningen.
     Object.assign(w.__state.forecast, { generell: { mode: 'pct', value: 100 }, years: 3 });
@@ -636,6 +646,10 @@ export const DIFFERENS_DEKLARATIONER = [
         inget: 'medianer och kostnaden att nå referensen (en median) per grupp som når tröskeln, ingen totalrad' },
     { namn: 'Prioritering: kostnadsdiagrammet', vag: /^diagramdata( \(Alla diagram\))?: (chart-prio-pareto|ut-diagram-chart-prio-pareto)/,
         rubrik: /^Serie \| Kostnad per (år|\d+ mån) \(kr\)/, inget: 'kostnaden att nå referensen per grupp som når tröskeln, ingen total' },
+    { namn: 'Målbildsjämförelse: konsekvens per kön', vag: /^(skärm i exportläget: benchmark #malbild-konsekvens-kon-table|tabell-CSV: malbild-konsekvens-kon)$/,
+        rubrik: /^Påverkan per kön \| N \(gemensamt spann\) \|/, inget: 'andelar och rörelser över P10/P90 per kön, inga medelvärden; kompletterande undertryckning prövas i malbild-jamforelse.test.js' },
+    { namn: 'Målbildsjämförelse: konsekvens per grupp', vag: /^(skärm i exportläget: benchmark #malbild-konsekvens-table|tabell-CSV: malbild-konsekvens)$/,
+        rubrik: /^.+ \| BAS \| N \| .+ \(under\/inom\/över\) \|/, inget: 'antal under/inom/över spann och medianläge per grupp över k, inga medelvärden' },
     // Var uppstår löneskillnaden (trappan): delar av skillnaden mellan könens medellöner, inte medel per grupp. Små
     // grupper räknas samman innan delarna räknas (ADR-87); ekvationssystemet prövas med lösaren i
     // tests/ktroskel-differens.test.js.

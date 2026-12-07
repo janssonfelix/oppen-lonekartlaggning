@@ -232,12 +232,22 @@ interface Forhandskontroll {
     ejInlast?: boolean;
 }
 
+interface MalbildJamforelseTillstand {
+    a: PolicyRad[];
+    aNamn: string;
+    aFilnamn: string | null;
+    b: PolicyRad[];
+    bNamn: string;
+    bFilnamn: string | null;
+}
+
 interface AppTillstand {
     data: Lonerad[];
     policy: PolicyRad[];
     policyNamn: string | null;
     policyKortnamn: string | null;
     policyKalla: 'fil' | 'paket' | 'demo' | null;
+    malbildJmf: MalbildJamforelseTillstand;
     statistik: StatistikRad[];
     statistikNamn: string | null;
     statistikKalla: 'fil' | 'paket' | 'demo' | null;

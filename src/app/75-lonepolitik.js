@@ -280,6 +280,9 @@ function _lpFigurEfterlevnad(rows) {
 // andel utanför spannet överst. Andelen inom spannet ritas inte — den står i tipset. Under-lagret har negativa
 // värden för att hamna till vänster och är märkt `absolut`, så diagramdatan bär andelen utan tecken.
 let _lpEfterlevnadVy = 'staplad';   // 'staplad' | 'mitt' — användarens val, gäller tills sidan laddas om
+
+/** Nollställer vyvalet vid Rensa all data (26-rensning.js). */
+export function lonepolitikSlapp() { _lpEfterlevnadVy = 'staplad'; }
 function _lpFigurEfterlevnadMitt(rows) {
     const pct = (v, n) => +((v / n) * 100).toFixed(1);
     const sorterade = rows.slice().sort((a, b) => (b.compliance.under + b.compliance.over) / b.compliance.n - (a.compliance.under + a.compliance.over) / a.compliance.n);

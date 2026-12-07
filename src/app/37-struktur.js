@@ -364,7 +364,7 @@ function _sektorEjBasTitel() {
         + `eller raderna är för få för så många ${T.niva.fl}. Ett tal utan ${T.niva.en} vore inte justerat för ${T.niva.en}.`;
 }
 
-export function ritaSektorer(d) {
+function ritaSektorer(d) {
     const host = document.getElementById('struktur-sektorer');
     if (!host) return;
     let tabell, andel;

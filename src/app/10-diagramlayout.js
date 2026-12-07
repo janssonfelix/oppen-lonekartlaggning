@@ -461,7 +461,7 @@ export function _rfText(g, x, y, text, { px, ankare = 'start', farg, fet, title,
 
 // Kortar vid ett ordslut när det går (minst halva längden kvar), annars som _rfKorta. Förklaringens poster är knappar
 // vars namn är seriens hela namn: en text kortad mitt i ett ord står inte i namnet (WCAG 2.5.3, etiketten i namnet).
-export function _rfKortaVidOrd(s, maxTecken) {
+function _rfKortaVidOrd(s, maxTecken) {
     const k = _rfKorta(s, maxTecken);
     if (k === String(s ?? '')) return k;
     const i = k.lastIndexOf(' ', k.length - 2);
