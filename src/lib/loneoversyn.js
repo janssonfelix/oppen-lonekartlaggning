@@ -166,19 +166,19 @@ export function fordela(rader, generell, riktningar, avrundning) {
 
     // Sammanställning per grupp
     const groups = new Map();
-    perPerson.forEach(p => {
+    perPerson.forEach((p, idx) => {
         const k = p.bas + '|' + p.aid;
         let gr = groups.get(k);
-        if (!gr) { gr = { bas: p.bas, aid: p.aid, oldL: [], newL: [], kvN: 0, n: 0, cost: 0 }; groups.set(k, gr); }
+        if (!gr) { gr = { bas: p.bas, aid: p.aid, oldL: [], newL: [], kvN: 0, n: 0, cost: 0, genCost: 0, tgtCost: 0 }; groups.set(k, gr); }
         gr.oldL.push(p.lon); gr.newL.push(p.nyLon);
-        gr.cost += p.delta; gr.n++;
+        gr.cost += p.delta; gr.genCost += genDeltas[idx]; gr.tgtCost += tgtDeltas[idx]; gr.n++;
         if (arKvinna(p)) gr.kvN++;
     });
     const perGroup = [...groups.values()].map(gr => ({
         bas: gr.bas, aid: gr.aid, n: gr.n, kvN: gr.kvN,
         andelKv: gr.n ? 100 * gr.kvN / gr.n : 0,
         gammalMedian: median(gr.oldL), nyMedian: median(gr.newL),
-        kostnad: gr.cost
+        kostnad: gr.cost, generellKostnad: gr.genCost, riktadKostnad: gr.tgtCost
     }));
 
     // generell/riktad-split speglar avsikten (oavrundat); totalRaise speglar

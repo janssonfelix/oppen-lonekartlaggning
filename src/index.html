@@ -690,7 +690,14 @@
                             <div id="la-oversikt-not"></div>
                         </div>
                         <div class="diagramkort">
-                            <h3 class="diagramkort-rubrik" data-term-template="Lönespridning per {niva.en} och kön">Lönespridning per BAS-intervall och kön</h3>
+                            <div class="rad-bryt-mitt gap-12 mellan marg-b-6">
+                                <h3 class="diagramkort-rubrik m-0" data-term-template="Lönespridning per {niva.en} och kön">Lönespridning per BAS-intervall och kön</h3>
+                                <span><label for="skevhet-lador-vy" class="fs-sm marg-h-6">Visa som</label>
+                                <select id="skevhet-lador-vy" class="form-select pad-4-8 bredd-auto">
+                                    <option value="lada">Lådagram</option>
+                                    <option value="kvantiler">Kvantilpunkter</option>
+                                </select></span>
+                            </div>
                             <p class="diagramkort-forklaring">Lådan är mittersta hälften av lönerna, strecket i lådan medianen. Överlappar kvinnors och mäns lådor ligger könen på samma nivå i intervallet; ligger de isär gäller skillnaden de flesta, inte bara medianen.</p>
                             <div id="chart-skevhet-lador"></div>
                             <p id="skevhet-lador-not" class="k-mask-note" hidden></p>
@@ -1017,18 +1024,14 @@
                                 <h3 class="m-0">Åldersfördelning per 5-årsintervall</h3>
                                 <p class="text-dampad-xs marg-4-0-0" data-term-template="Staplar = urvalet (hela organisationen eller {niva.en:vald}), uppdelat per kön. Prickad referenslinje = Sveriges sysselsatta befolkning enligt SCB:s arbetskraftsundersökningar (AKU), årsmedeltal 2023, avrundade. Avviker staplarna från linjen har gruppen en annan åldersstruktur än arbetsmarknaden i stort.">Staplar = urvalet (hela organisationen eller valt BAS-intervall), uppdelat per kön. Prickad referenslinje = Sveriges sysselsatta befolkning enligt SCB:s arbetskraftsundersökningar (AKU), årsmedeltal 2023, avrundade. Avviker staplarna från linjen har gruppen en annan åldersstruktur än arbetsmarknaden i stort.</p>
                             </div>
+                            <span><label for="demo-fordelning-vy" class="fs-sm marg-h-6">Visa som</label>
+                            <select id="demo-fordelning-vy" class="form-select pad-4-8 bredd-auto">
+                                <option value="hist">Staplar mot SCB</option>
+                                <option value="pyramid">Ålderspyramid per kön</option>
+                            </select></span>
                         </div>
                         <div class="chart-container large">
                             <div id="chart-demo-hist"></div>
-                        </div>
-                    </div>
-                        <div class="card marg-t-24">
-                        <div class="chart-header marg-b-16">
-                            <h3 class="m-0">Ålderspyramid</h3>
-                            <p class="text-dampad-xs marg-4-0-0">Samma andelar, med kvinnor åt vänster och män åt höger. Visar om åldersstrukturen skiljer sig mellan könen.</p>
-                        </div>
-                        <div class="chart-container">
-                            <div id="chart-demo-pyramid"></div>
                         </div>
                     </div>
                         <div class="card marg-t-24">
@@ -1301,6 +1304,12 @@
                                 </thead>
                                 <tbody></tbody>
                             </table>
+                        </div>
+                        <div class="diagramkort" id="la-spridning-kort" hidden>
+                            <h3 class="diagramkort-rubrik" data-term-template="Lönespridning inom {enhet.bfl} mot löneskillnad">Lönespridning inom AID-etiketterna mot löneskillnad</h3>
+                            <p class="diagramkort-forklaring" data-term-template="Varje punkt är {enhet.art} {enhet.en} i {niva.art} {niva.en} där båda könen når minsta gruppstorlek. X-axeln visar gruppens lönespridning ((P90 − P10) / median i procent), y-axeln kvinnors medianlön i procent av mäns.">Varje punkt är en AID-etikett i ett BAS-intervall där båda könen når minsta gruppstorlek. X-axeln visar gruppens lönespridning ((P90 − P10) / median i procent), y-axeln kvinnors medianlön i procent av mäns.</p>
+                            <div id="chart-la-spridning"></div>
+                            <p id="la-spridning-not" class="diagramkort-not"></p>
                         </div>
                     </details>
                     <p class="avsnitt-rubrikrad">Fördjupning</p>
@@ -1824,6 +1833,11 @@
                             <p id="forecast-lutning-not" class="text-dampad-xs marg-8-0-0"></p>
                             <div id="forecast-lutning-tabell"></div>
                         </div>
+                        <div class="card lo-med-utfall marg-14-0-0" id="forecast-pott-kort" hidden>
+                            <strong class="block-mb6" data-term-template="Pottfördelning per {niva.en} (kr/mån)">Pottfördelning per BAS-intervall (kr/mån)</strong>
+                            <p id="forecast-pott-not" class="text-dampad-xs marg-0-0-8"></p>
+                            <div id="chart-forecast-pott"></div>
+                        </div>
                     </div>
                     <p class="avsnitt-rubrikrad">Fördjupning</p>
                     <details class="avsnitt" id="avsnitt-lo-riktade" open>
@@ -2103,6 +2117,12 @@
                                 <button class="btn btn-secondary btn-sm ingen-radbrytning" type="button" data-print-view="view-handlingsplan" data-print-title="Handlingsplan">Skriv ut mallen</button>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="card marg-b-18" id="hp-skal-diagram-kort" hidden>
+                        <h2>Sakliga skäl och återstående skillnad</h2>
+                        <p class="text-dampad-sm marg-0-0-10" id="hp-skal-diagram-not"></p>
+                        <div id="chart-hp-skal"></div>
                     </div>
 
                     <div class="card">

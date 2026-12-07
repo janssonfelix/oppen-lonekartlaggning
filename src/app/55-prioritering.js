@@ -29,6 +29,7 @@ import { medExportLage, visningNy } from './23-exportgrind.js';
 import { _bevisForPrioPost, _oppnaBevisruta } from './27-berakningsbevis.js';
 import { ritaFlik } from './31-navigering.js';
 import { _laNyckel } from './41-lika-arbete.js';
+import { oppnaGruppdossier } from './80-gruppdossier.js';
 
 // ---- Prioriteringsanalys ----
 // Samlar yrkesgrupper × BAS, beräknar avvikelse mot vald referens
@@ -273,7 +274,7 @@ export function ritaPrioritering() {
     const paretoEl = document.getElementById('chart-prio-pareto');
     const paretoSummary = document.getElementById('prio-pareto-summary');
     if (paretoEl && kurva.grupper.length > 0 && totalParetoCost > 0) {
-        ritaFigur(paretoEl, _prioKostnadFigur(visade, cumPct));
+        ritaFigur(paretoEl, _prioKostnadFigur(visade, cumPct), { vidKlick: d => { if (d?.aid != null && d?.bas != null) oppnaGruppdossier(`${d.aid}|${d.bas}`); } });
         { let not = document.getElementById('prio-kostnad-not');
           if (!not) { not = document.createElement('p'); not.id = 'prio-kostnad-not'; not.className = 'diagramkort-not'; (paretoEl.closest('.chart-export-host') || paretoEl).insertAdjacentElement('afterend', not); }
           not.textContent = _prioKostnadNot(kurva); }
@@ -294,7 +295,7 @@ export function ritaPrioritering() {
 
     // Bubbeldiagram: avvikelse mot referensen (x) mot gruppens storlek (y, log), med kostnaden som bubblans yta.
     const refLabel = ref === 'stallningstagande' ? referensNamn() : 'jämförelsestatistiken';
-    ritaFigur('chart-prio-matrix', _prioMatrisFigur(items, _valtPrioEtikettlage(), refLabel, state.prioConfig), { hojd: 520 });
+    ritaFigur('chart-prio-matrix', _prioMatrisFigur(items, _valtPrioEtikettlage(), refLabel, state.prioConfig), { hojd: 520, vidKlick: d => { if (d?.aid != null && d?.bas != null) oppnaGruppdossier(`${d.aid}|${d.bas}`); } });
 
     // Uppdatera storlekslegenden under grafen
     const sizeMax = Math.max(...items.map(i => Math.max(i.annualGapTotal, i.annualOverTotal, 1)));
@@ -581,7 +582,7 @@ function _prioKostnadFigur(allaVisade, allCumPct) {
     const y = visade.map(namn), n80 = cumPct.findIndex(p => p >= 80), per = periodOrd(state.costSettings);
     const inom = n => n80 >= 0 && n <= n80;
     const lager = (serie, farg, opacitet, valj) => ({ marke: 'stapel', riktning: 'liggande', lage: 'overlagrad', serie, farg, opacitet,
-        data: visade.map((i, n) => ({ i, n })).filter(({ n }) => valj(n)).map(({ i, n }) => ({ y: y[n], x: i.annualGapTotal, yrke: i.yrke, bas: i.bas, sektor: sektorsnamn(i.aid), n: i.n, kum: cumPct[n],
+        data: visade.map((i, n) => ({ i, n })).filter(({ n }) => valj(n)).map(({ i, n }) => ({ y: y[n], x: i.annualGapTotal, aid: i.aid, yrke: i.yrke, bas: i.bas, sektor: sektorsnamn(i.aid), n: i.n, kum: cumPct[n],
             etikett: `${_formateraKostnad(i.annualGapTotal)} · ${svPct(cumPct[n], 0)}`, markering: markeringFor(i.bas, i.yrke) })),
         tips: d => [[`${d.yrke} · BAS ${d.bas}`], ['Kostnad', `${talformat(d.x, 'kr')}/${per}`], ['Kumulativ andel', talformat(d.kum, 'pct')]] });
     return { beskrivning: `Kostnaden per ${per} och grupp, störst först, med den kumulativa andelen av totalkostnaden som text. Siffrorna finns i prioriteringstabellen nedan.`,
@@ -623,7 +624,7 @@ function _prioMatrisFigur(items, etikettlage, refLabel, cfg) {
         data: items.filter(i => i.status === status && isFinite(i.diffPct) && i.n > 0).map(i => {
             const etikett = _byggPrioEtikett(i, i.rank, etikettlage);
             return { x: +i.diffPct.toFixed(2), y: i.n, storlek: Math.max(4, 16 * Math.sqrt(Math.max(kostnad(i), storst * 0.02) / storst)),
-                     ...(etikett ? { etikett } : {}), rang: i.rank, yrke: i.yrke, bas: i.bas, sektor: sektorsnamn(i.aid), n: i.n, kvN: i.kvN, maN: i.maN, median: i.median,
+                     ...(etikett ? { etikett } : {}), rang: i.rank, aid: i.aid, yrke: i.yrke, bas: i.bas, sektor: sektorsnamn(i.aid), n: i.n, kvN: i.kvN, maN: i.maN, median: i.median,
                      refKalla: i.refSource, refMedian: i.refMedian, diffKr: i.diffKr, gapPct: i.gapPct, atgard: i.annualGapTotal, over: i.annualOverTotal,
                      index: i.priorityIndex, markering: markeringFor(i.bas, i.yrke) };
         })

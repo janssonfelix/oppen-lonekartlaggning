@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Felix Jansson
-import { sektorsnamn } from '../lib/aid.js';
+import { aidAvYrke, sektorsnamn } from '../lib/aid.js';
 import { kronorSkillnad, kronorTipsRad, talformat } from '../lib/figur.js';
 import { flaggaIndivider } from '../lib/individflaggor.js';
+import { arKvinna, arMan } from '../lib/kon.js';
 import { personOrd } from '../lib/namn.js';
 import { medianKvotKI, trattUnderlag } from '../lib/osakerhet.js';
 import { gruppMedBas, likaArbeteGrupper } from '../lib/rapportunderlag.js';
 import { skrDelText } from '../lib/skrreferens.js';
+import { kvantil, median } from '../lib/stat.js';
 import { direktivMarkering, statusNiva } from '../lib/status.js';
 import { svPct, svTal } from '../lib/talformat.js';
 import { adjektiv, artikel, ordForAntal, stor } from '../lib/termer.js';
@@ -32,6 +34,7 @@ import { _pagGrans } from './43-personer-att-granska.js';
 import { aidbasDefinition, aidbasDefinitionText, aidbasGrans } from './45-aid-bas-tabeller.js';
 import { ALDER_METODVAL_TEXT, ALDER_SAKNAS_TEXT, harAlder } from './50-regressionsmodeller.js';
 import { korOLSRegression } from './51-lika-arbete-regressionskort.js';
+import { oppnaGruppdossier } from './80-gruppdossier.js';
 import { basdossierKnapp } from './81-basdossier.js';
 import { kTroskelLank } from './86-installningar.js';
 
@@ -115,6 +118,8 @@ export function lsBasVymodell() {
     const d = hamtaData();
     return vymodellLonestruktur(d, { bas: hamtaBasIntervall(), k: kTroskel(), golv: statGolv(), litetUnderlag: LITET_UNDERLAG, oversikt: _laOversiktRader(d) });
 }
+let _laLadorVy = 'lada';
+
 /** Ritar avsnitten Löneskillnad per BAS-intervall och Könsfördelning per BAS-intervall i Lönestruktur ur vymodellen. */
 export function ritaLoneskillnadPerBas(vm) {
     const fmt = new Intl.NumberFormat('sv-SE', {style:'currency',currency:'SEK',maximumFractionDigits:0});
@@ -130,7 +135,7 @@ export function ritaLoneskillnadPerBas(vm) {
         // ritar som täthetskurvor, här som lådor). Ett kön under tröskeln i ett intervall ritas inte.
         const ladEl = document.getElementById('chart-skevhet-lador');
         if (ladEl) {
-            const { figur, utelamnade } = _konTathetFigur(hamtaData(), true, kTroskel());
+            const { figur, utelamnade } = _konTathetFigur(hamtaData(), true, kTroskel(), { form: _laLadorVy });
             if (figur.lager.length) ritaFigur(ladEl, figur, { tomtext: `${stor(adjektiv({ utrum: 'ingen', neutrum: 'inget', plural: 'inga' }, T.niva))} ${T.niva.en} har minst ${kTroskel()} ${personOrd(kTroskel())} av ett kön.` }); else rensaFigur(ladEl);
             const not = document.getElementById('skevhet-lador-not');
             if (not) { not.hidden = !utelamnade.length; not.textContent = utelamnade.length ? `Visas inte, färre än ${kTroskel()} ${personOrd(kTroskel())}: ${utelamnade.join(', ')}.` : ''; }
@@ -306,6 +311,7 @@ export function ritaLikaArbete(vm, { reg: given } = {}) {
     if (!vm) return;
     const fmt = new Intl.NumberFormat('sv-SE', {style:'currency',currency:'SEK',maximumFractionDigits:0});
     _laRitaTratt(vm.tratt);
+    _laRitaSpridning(hamtaData(), kTroskel());
     const rows = vm.grupper.map(g => {
         if (g.samladMedian) {
             return { ...g, statusKlass: '', status: `<span class="f-dampad la-status la-status-liten" title="Könsuppdelningen är för liten: ett kön har färre än ${kTroskel()} ${personOrd(kTroskel())}"><span class="bara-export">Könsuppdelningen är för liten (</span>ett kön n &lt; ${kTroskel()}<span class="bara-export">)</span></span>` };
@@ -577,10 +583,72 @@ function _laRitaTratt(u) {
     if (!el) return;
     if (kort) kort.hidden = !u;
     if (!u) { rensaFigur(el); if (not) not.textContent = ''; _sattDiagramMetodNot('chart-la-tratt', null); return; }
-    ritaFigur(el, _laTrattFigur(u));
+    ritaFigur(el, _laTrattFigur(u), { vidKlick: d => { if (d?.p?.aid != null && d?.p?.bas != null) oppnaGruppdossier(`${d.p.aid}|${d.p.bas}`); } });
     _sattDiagramMetodNot('chart-la-tratt', _laTrattGlesNot(u.punkter.length));
     // Diagrammet ger ingen egen status (ADR-90): statusen står i tabellerna, och gränserna är en av dess två delar.
     if (not) not.textContent = `En punkt per ${T.enhet.en} i ${artikel(T.niva)} ${T.niva.en} där både kvinnor och män når minsta gruppstorlek. Statusen per grupp står i tabellen nedan och i Lika arbete AID × BAS; en punkt utanför gränserna är en av statusens två delar, den andra är storleken (minst 3 %). Punktens färg bygger på en omkastning av könen inom gruppen (1 000 gånger; för grupper över 300 personer en normalapproximation) och gäller gruppens egna löner och antal; det skuggade fältet är en jämn kurva för orientering, ritad för lika många kvinnor som män. Gränserna är ett stöd för bedömningen, inte ett test som friar eller fäller.`;
+}
+
+/**
+ * Punktgraf: gruppens lönespridning ((P90 − P10) / median i procent) mot kvinnors medianlön i procent av mäns.
+ * @param {Array<{aid: string, yrke: string, bas: string, spridning: number, kvot: number, n: number, nKv: number, nMa: number}>} punkter
+ */
+export function _laSpridningFigur(punkter) {
+    const tips = d => [[`${d.yrke} · BAS ${d.bas}`], ['Lönespridning (P90−P10)/med', talformat(d.x, 'pct')],
+        ['Kvinnors median', `${talformat(d.y, 'pct')} av männens`], ['Antal kvinnor / män', `${d.nKv} / ${d.nMa}`]];
+    const avviker = p => Math.abs(100 - p.kvot) >= 3;
+    const lager = (serie, farg, symbol, valj) => ({
+        marke: 'punkt', serie, farg, symbol, storlek: 6, etikettLage: 'undvik',
+        data: punkter.filter(valj).map(p => ({ x: +p.spridning.toFixed(1), y: +p.kvot.toFixed(1), aid: p.aid, yrke: p.yrke, bas: p.bas,
+            sektor: sektorsnamn(p.aid), n: p.n, nKv: p.nKv, nMa: p.nMa, markering: markeringFor(p.bas, p.aid) })),
+        tips
+    });
+    return {
+        beskrivning: `Lönespridning inom ${T.enhet.en} i ${T.niva.en} ((P90 − P10) / median i procent) mot kvinnors medianlön i procent av mäns. Bara grupper där båda könen når minsta gruppstorlek ingår.`,
+        urval: [URVAL.bas, URVAL.yrkesgrupp, URVAL.sektor, URVAL.antal],
+        x: { skala: 'linjar', titel: 'Lönespridning inom gruppen ((P90 − P10) / median, %)' },
+        y: { skala: 'linjar', titel: 'Kvinnors median i % av mäns' },
+        hojd: 320,
+        referens: [
+            { typ: 'zon', y0: 97, y1: 103, farg: PALETT.semantic.ok, opacitet: 0.08, etikett: '±3\u00a0%' },
+            { y: 100, farg: PALETT.semantic.mork, tjocklek: 1.5, etikett: 'Lika lön' }
+        ],
+        lager: [
+            lager('Under 3 % skillnad', PALETT.semantic.ok, 'cirkel', p => !avviker(p)),
+            lager('Minst 3 % skillnad', PALETT.semantic.varning, 'romb', avviker)
+        ].filter(l => l.data.length)
+    };
+}
+
+function _laRitaSpridning(d, k) {
+    const el = document.getElementById('chart-la-spridning');
+    const kort = document.getElementById('la-spridning-kort');
+    if (!el || !kort) return;
+    const grp = new Map();
+    for (const r of (d || [])) {
+        if (!(r.lon > 0) || !r.bas) continue;
+        const aid = aidAvYrke(r.yrke), key = `${aid}|${r.bas}`;
+        if (!grp.has(key)) grp.set(key, { aid, bas: r.bas, yrke: r.yrke, kv: [], ma: [], alla: [] });
+        const g = grp.get(key);
+        g.alla.push(r.lon);
+        if (arKvinna(r)) g.kv.push(r.lon);
+        else if (arMan(r)) g.ma.push(r.lon);
+    }
+    const punkter = [];
+    for (const g of grp.values()) {
+        if (g.kv.length < k || g.ma.length < k) continue;
+        const med = median(g.alla), p10 = kvantil(g.alla, 0.10), p90 = kvantil(g.alla, 0.90);
+        const medKv = median(g.kv), medMa = median(g.ma);
+        if (!(med > 0) || !(medMa > 0)) continue;
+        punkter.push({ aid: g.aid, bas: g.bas, yrke: g.yrke, spridning: ((p90 - p10) / med) * 100, kvot: (medKv / medMa) * 100, n: g.alla.length, nKv: g.kv.length, nMa: g.ma.length });
+    }
+    if (punkter.length < 2) {
+        kort.hidden = true;
+        rensaFigur(el);
+        return;
+    }
+    kort.hidden = false;
+    ritaFigur(el, _laSpridningFigur(punkter), { vidKlick: pt => { if (pt?.aid != null && pt?.bas != null) oppnaGruppdossier(`${pt.aid}|${pt.bas}`); } });
 }
 
 // Könsfördelningen per BAS-intervall som staplade staplar till 100 %, med gränserna för jämn könsfördelning
@@ -708,5 +776,9 @@ export function uppstartLikaArbete() {
     document.getElementById("search-skevhet")?.addEventListener("input", e => {
         const q = /** @type {HTMLInputElement} */ (e.target).value.toLowerCase();
         document.querySelectorAll("#skevhet-table tbody tr").forEach(tr => { /** @type {HTMLElement} */ (tr).style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none"; });
+    });
+    document.getElementById('skevhet-lador-vy')?.addEventListener('change', e => {
+        _laLadorVy = /** @type {HTMLSelectElement} */ (e.target).value === 'kvantiler' ? 'kvantiler' : 'lada';
+        if (hamtaData().length) ritaLoneskillnadPerBas(lsBasVymodell());
     });
 }

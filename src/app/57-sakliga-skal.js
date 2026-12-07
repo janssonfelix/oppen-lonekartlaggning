@@ -22,7 +22,7 @@ import { kInstalld } from './06-k-troskel.js';
 import { T } from './09-termer.js';
 import { hamtaData } from './12-tillstand.js';
 import { medExportLage } from './23-exportgrind.js';
-import { _handlingsplanForifyllning, _hpArEgen, _hpGaTillRad, _hpLiknarPersonuppgift, _hpSatt, _hpSattSkal, _hpSkalEtikett, _hpSkalSammanfattning, _hpUtanBelopp, _hpVarden } from './56-handlingsplan.js';
+import { _handlingsplanForifyllning, _hpArEgen, _hpGaTillRad, _hpLiknarPersonuppgift, _hpRitaSkalDiagram, _hpSatt, _hpSattSkal, _hpSkalEtikett, _hpSkalSammanfattning, _hpUtanBelopp, _hpVarden } from './56-handlingsplan.js';
 import { stangGruppdossier } from './80-gruppdossier.js';
 import { stangBasdossier } from './81-basdossier.js';
 
@@ -176,6 +176,7 @@ function _skalUppdatera() {
         if (sp) sp.textContent = _hpSkalSammanfattning(s.nyckel, skillnad);
         btn.setAttribute('aria-label', _hpSkalEtikett(s.nyckel, btn.dataset.hpGrupp || '', skillnad));
     });
+    _hpRitaSkalDiagram();
 }
 
 /** Det som körs vid laddning, i filens ordning; src/app/index.js anropar delarnas uppstart i sifferordning. */

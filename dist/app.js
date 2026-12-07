@@ -9808,6 +9808,8 @@ var RENSA_OVRIGT = [
   "forecast-rem-result",
   // Löneöversyns knappresultat
   "forecast-lutning-tabell",
+  "forecast-lutning-not",
+  "forecast-pott-not",
   "forecast-meter",
   "forecast-scenarios",
   "forecast-targets",
@@ -9817,6 +9819,7 @@ var RENSA_OVRIGT = [
   "arsjamforelse",
   "forhandskontroll",
   "handlingsplan-seed-note",
+  "hp-skal-diagram-not",
   "la-oversikt-not",
   "skevhet-lador-not",
   "explore-note",
@@ -10353,7 +10356,7 @@ function uppstartSidindex() {
 
 // src/app/74-alla-diagram.js
 var UT_KOPIA_PREFIX = "ut-diagram-";
-var _UT_ALLA_UTAN = /* @__PURE__ */ new Set(["utforska", "dokumentera", "rapporttext", "arbetet", "info", "forvaltare", "dashboard", "filer", "bestammelser", "handlingsplan"]);
+var _UT_ALLA_UTAN = /* @__PURE__ */ new Set(["utforska", "dokumentera", "rapporttext", "arbetet", "info", "forvaltare", "dashboard", "filer", "bestammelser"]);
 var _utUnderflik = "egna";
 function allaDiagramSlapp() {
   _utUnderflik = "egna";
@@ -10900,6 +10903,7 @@ function _figStaplar(model, liggande) {
   const kategori = { skala: "band", ordning: celler.map((c) => c.rad), ...liggande ? { etikettMax: 48 } : {} };
   return {
     beskrivning: _utforskaBeskrivning(model, liggande ? "Liggande staplar" : "Staplar"),
+    ...liggande ? { paneler: "auto" } : {},
     legend: delaKon || matt === "gap" ? void 0 : false,
     x: liggande ? _utforskaAxel(matt) : kategori,
     y: liggande ? kategori : _utforskaAxel(matt),
@@ -11620,6 +11624,7 @@ function vymodellGruppdossier(g, {
     median: median(lons),
     p10: kvantil(lons, 0.1),
     p90: kvantil(lons, 0.9),
+    loner: km.konOk ? { kv: kvLons, ma: maLons } : null,
     gap,
     adjusted: justerat,
     ansvar,
@@ -12015,7 +12020,9 @@ function ritaPrioritering() {
   const paretoEl = document.getElementById("chart-prio-pareto");
   const paretoSummary = document.getElementById("prio-pareto-summary");
   if (paretoEl && kurva.grupper.length > 0 && totalParetoCost > 0) {
-    ritaFigur(paretoEl, _prioKostnadFigur(visade, cumPct));
+    ritaFigur(paretoEl, _prioKostnadFigur(visade, cumPct), { vidKlick: (d) => {
+      if (d?.aid != null && d?.bas != null) oppnaGruppdossier(`${d.aid}|${d.bas}`);
+    } });
     {
       let not = document.getElementById("prio-kostnad-not");
       if (!not) {
@@ -12041,7 +12048,9 @@ function ritaPrioritering() {
     if (paretoSummary) paretoSummary.innerHTML = "";
   }
   const refLabel = ref === "stallningstagande" ? referensNamn() : "jämförelsestatistiken";
-  ritaFigur("chart-prio-matrix", _prioMatrisFigur(items, _valtPrioEtikettlage(), refLabel, state.prioConfig), { hojd: 520 });
+  ritaFigur("chart-prio-matrix", _prioMatrisFigur(items, _valtPrioEtikettlage(), refLabel, state.prioConfig), { hojd: 520, vidKlick: (d) => {
+    if (d?.aid != null && d?.bas != null) oppnaGruppdossier(`${d.aid}|${d.bas}`);
+  } });
   const sizeMax = Math.max(...items.map((i) => Math.max(i.annualGapTotal, i.annualOverTotal, 1)));
   const levels = _jamnaKostnadsnivaer(sizeMax);
   const s1 = document.getElementById("prio-legend-s1");
@@ -12312,6 +12321,7 @@ function _prioKostnadFigur(allaVisade, allCumPct) {
     data: visade.map((i, n) => ({ i, n })).filter(({ n }) => valj(n)).map(({ i, n }) => ({
       y: y[n],
       x: i.annualGapTotal,
+      aid: i.aid,
       yrke: i.yrke,
       bas: i.bas,
       sektor: sektorsnamn(i.aid),
@@ -12366,6 +12376,7 @@ function _prioMatrisFigur(items, etikettlage, refLabel, cfg) {
         storlek: Math.max(4, 16 * Math.sqrt(Math.max(kostnad(i), storst * 0.02) / storst)),
         ...etikett2 ? { etikett: etikett2 } : {},
         rang: i.rank,
+        aid: i.aid,
         yrke: i.yrke,
         bas: i.bas,
         sektor: sektorsnamn(i.aid),
@@ -14052,16 +14063,18 @@ function fordela(rader, generell, riktningar, avrundning) {
     return { bas: r.bas, aid: r.aid, kon: r.kon, lon: r.lon, nyLon: r.lon + delta, delta };
   });
   const groups = /* @__PURE__ */ new Map();
-  perPerson.forEach((p) => {
+  perPerson.forEach((p, idx) => {
     const k = p.bas + "|" + p.aid;
     let gr = groups.get(k);
     if (!gr) {
-      gr = { bas: p.bas, aid: p.aid, oldL: [], newL: [], kvN: 0, n: 0, cost: 0 };
+      gr = { bas: p.bas, aid: p.aid, oldL: [], newL: [], kvN: 0, n: 0, cost: 0, genCost: 0, tgtCost: 0 };
       groups.set(k, gr);
     }
     gr.oldL.push(p.lon);
     gr.newL.push(p.nyLon);
     gr.cost += p.delta;
+    gr.genCost += genDeltas[idx];
+    gr.tgtCost += tgtDeltas[idx];
     gr.n++;
     if (arKvinna(p)) gr.kvN++;
   });
@@ -14073,7 +14086,9 @@ function fordela(rader, generell, riktningar, avrundning) {
     andelKv: gr.n ? 100 * gr.kvN / gr.n : 0,
     gammalMedian: median(gr.oldL),
     nyMedian: median(gr.newL),
-    kostnad: gr.cost
+    kostnad: gr.cost,
+    generellKostnad: gr.genCost,
+    riktadKostnad: gr.tgtCost
   }));
   const generellCost = genDeltas.reduce((s, x) => s + x, 0);
   const riktadCost = tgtDeltas.reduce((s, x) => s + x, 0);
@@ -15399,12 +15414,13 @@ function ritaAlderOchLon(bas) {
   ritaKonHistogram(vm, scope2);
   _ritaTungtBlock("kon", ["chart-kon-aldergap", "kon-aldergap-not"], () => ritaAlderGap(dataKv, dataMa, scope2));
 }
-function _konTathetFigur(rader, perKon, k = kTroskel()) {
+function _konTathetFigur(rader, perKon, k = kTroskel(), { form = "lada" } = {}) {
   const { punkter, utelamnade, ordning } = lonefordelningPerBas(rader, perKon, k);
+  const kvant = form === "kvantiler";
   const serier = perKon ? [["Kvinna", PALETT.kon.kvinna], ["Man", PALETT.kon.man]] : [["Alla", PALETT.serie[0]]];
   const lager = serier.map(([namn, farg]) => ({
     marke: "lada",
-    avvikare: false,
+    ...kvant ? { form: "kvantiler" } : { avvikare: false },
     serie: namn,
     farg,
     data: punkter.filter((p) => !perKon || p.kon === namn).map(({ rad: r, liten }) => ({ x: "BAS " + r.bas, y: r.lon, bas: r.bas, markering: markeringFor(r.bas), ...liten ? { liten: true } : {} })),
@@ -15414,10 +15430,11 @@ function _konTathetFigur(rader, perKon, k = kTroskel()) {
       [perKon ? `${namn}, median` : "Median", talformat(s.median, "kr")],
       ["Kvartiler", `${talformat(s.q1, "kr", { enhet: false })}–${talformat(s.q3, "kr")}`],
       ["Antal", String(s.n)]
-    ] : [[d.x]]
+    ] : [[d.x], ...kvant && d.y != null ? [["Kvantil", talformat(d.y, "kr")]] : []]
   })).filter((l) => l.data.length);
+  const beskrivning = kvant ? `Lönespridningen per ${T.niva.en} och kön som kvantilpunkter: varje prick motsvarar en lika stor andel av gruppen. ${stor(T.niva.fl)} där ett kön har färre än ${k} ${personOrd(k)} visas inte för det könet.` : `Lönespridningen per ${T.niva.en} och kön som lådagram: lådan är mittersta hälften av lönerna (första till tredje kvartilen), strecket i lådan medianen. Enstaka löner utanför morrhåren visas inte. Överlappar kvinnors och mäns lådor i ett intervall ligger könen på samma nivå där. ${stor(T.niva.fl)} där ett kön har färre än ${k} ${personOrd(k)} visas inte för det könet.`;
   return { utelamnade, figur: {
-    beskrivning: `Lönespridningen per ${T.niva.en} och kön som lådagram: lådan är mittersta hälften av lönerna (första till tredje kvartilen), strecket i lådan medianen. Enstaka löner utanför morrhåren visas inte. Överlappar kvinnors och mäns lådor i ett intervall ligger könen på samma nivå där. ${stor(T.niva.fl)} där ett kön har färre än ${k} ${personOrd(k)} visas inte för det könet.`,
+    beskrivning,
     urval: URVAL.bas,
     x: { skala: "band", ordning },
     y: { skala: "linjar", titel: "Månadslön", format: "kr" },
@@ -15733,6 +15750,7 @@ function _akValj(varde, kalla) {
     demoValjare.value
   );
 }
+var _akDemoVy = "hist";
 function ritaAldersstruktur(bas) {
   if (!harAlder()) {
     _akTomUtanAlder();
@@ -15741,7 +15759,7 @@ function ritaAldersstruktur(bas) {
   const vm = vymodellAldersstruktur(hamtaData(), { bas, k: kTroskel(), alla: state.data });
   if (!vm) {
     _akTomtUrval(
-      ["chart-demo-hist", "chart-demo-pyramid", "chart-demo-agecurve", "chart-demo-spread"],
+      ["chart-demo-hist", "chart-demo-agecurve", "chart-demo-spread"],
       ["demo-kpi-age", "demo-kpi-senior", "demo-kpi-junior", "demo-kpi-iqr"],
       ["nyckel-ak-struktur", "nyckel-ak-lon"]
     );
@@ -15789,8 +15807,8 @@ function ritaAldersstruktur(bas) {
       riskEl.className = vm.pension === "manga" ? "insight-box warning" : "insight-box";
     }
   }
-  ritaFigur("chart-demo-hist", _demoHistFigur({ pctKv, pctMa, refPct: vm.refPct, isAll }), { hojd: 340 });
-  if (document.getElementById("chart-demo-pyramid")) ritaFigur("chart-demo-pyramid", _demoPyramidFigur({ pctKv, pctMa, isAll }));
+  const figDemo = _akDemoVy === "pyramid" ? _demoPyramidFigur({ pctKv, pctMa, isAll }) : _demoHistFigur({ pctKv, pctMa, refPct: vm.refPct, isAll });
+  ritaFigur("chart-demo-hist", figDemo, { hojd: 340 });
   const pol = isAll ? null : policyFor(null, bas);
   ritaFigur("chart-demo-agecurve", _demoAlderskurvaFigur(vm.kurvaKv, vm.kurvaMa), { hojd: 300 });
   {
@@ -15920,6 +15938,15 @@ function uppstartAlderKarriar() {
     e.target.value,
     demoValjare
   ));
+  document.getElementById("demo-fordelning-vy")?.addEventListener("change", (e) => {
+    _akDemoVy = /** @type {HTMLSelectElement} */
+    e.target.value === "pyramid" ? "pyramid" : "hist";
+    const s = (
+      /** @type {HTMLInputElement|null} */
+      demoValjare || konValjare
+    );
+    ritaAldersstruktur(s ? s.value : "__ALLA__");
+  });
 }
 
 // src/app/52-livscykel.js
@@ -16198,14 +16225,28 @@ function _ritaLivscykelDiagram(r, el) {
 }
 function _livscykelFigur(r) {
   const band = (serie, farg, pred) => ({ marke: "band", serie, farg, opacitet: 0.18, legend: false, data: pred.map((p) => ({ x: p.age, lag: p.lo, hog: p.hi })) });
-  const kurva = (serie, kon, farg, pred, streck) => ({
+  const kvByAge = new Map(r.predKvinna.map((p) => [p.age, p.lon]));
+  const maByAge = new Map(r.predMan.map((p) => [p.age, p.lon]));
+  const kurva = (serie, kon, farg, pred, streck, motByAge) => ({
     marke: "linje",
     serie,
     farg,
     tjocklek: 3,
     streck,
-    data: pred.map((p) => ({ x: p.age, y: p.lon })),
-    tips: (d) => [[`${kon}, ${d.x} år`], ["Predikterad lön", talformat(d.y, "kr")]]
+    data: pred.map((p) => ({ x: p.age, y: p.lon, lo: p.lo, hi: p.hi, motLon: motByAge.get(p.age) ?? null })),
+    tips: (d) => {
+      const rader = [
+        [`${kon}, ${d.x} år`],
+        ["Predikterad lön", talformat(d.y, "kr")],
+        ["95 % KI", `${talformat(d.lo, "kr", { enhet: false })}–${talformat(d.hi, "kr")}`]
+      ];
+      if (d.motLon != null && d.motLon > 0) {
+        const kv = kon === "Kvinna" ? d.y : d.motLon, ma = kon === "Kvinna" ? d.motLon : d.y;
+        const diffKr = Math.round(kv - ma), diffPct = (kv / ma - 1) * 100;
+        rader.push(["Skillnad (kv mot mä)", `${svTecken(diffKr)}${talformat(Math.abs(diffKr), "kr")} (${svTecken(diffPct, 1)}${svPct(Math.abs(diffPct), 1)})`]);
+      }
+      return rader;
+    }
   });
   return {
     beskrivning: `Predikterade lönekurvor för kvinnor och män, kvinnor ${r.predKvinna[0].age}–${r.predKvinna[r.predKvinna.length - 1].age} år och män ${r.predMan[0].age}–${r.predMan[r.predMan.length - 1].age} år (underlagets åldrar), vid BAS ${r.fixBas} (valt intervall). Vid ${r.alderFran} år är skillnaden, kvinnor mot män, ${svTal(r.gapFran, 1)} procent, vid ${r.alderTill} år ${svTal(r.gapTill, 1)} procent. Skuggade band visar 95 % konfidensintervall.`,
@@ -16214,8 +16255,8 @@ function _livscykelFigur(r) {
     lager: [
       band("Kvinna 95 % KI", PALETT.kon.kvinna, r.predKvinna),
       band("Man 95 % KI", PALETT.kon.man, r.predMan),
-      kurva("Kvinna (predikterad lön)", "Kvinna", PALETT.kon.kvinna, r.predKvinna, "hel"),
-      kurva("Man (predikterad lön)", "Man", PALETT.kon.man, r.predMan, "streckad")
+      kurva("Kvinna (predikterad lön)", "Kvinna", PALETT.kon.kvinna, r.predKvinna, "hel", maByAge),
+      kurva("Man (predikterad lön)", "Man", PALETT.kon.man, r.predMan, "streckad", kvByAge)
     ]
   };
 }
@@ -16931,6 +16972,7 @@ function ritaPrognos() {
     if (outEl) outEl.innerHTML = '<p class="farg-dampad pad-18 ta-mitt">Läs in lönefilen för att göra en prognos.</p>';
     document.getElementById("view-loneoversyn")?.classList.remove("lo-tomt");
     _ritaPrognosLutning(null, null);
+    _ritaPrognosPott(null, null);
     return;
   }
   const cost = _fcKostnadsval();
@@ -17059,6 +17101,7 @@ function ritaPrognos() {
   const tomt = vm.tomt;
   document.getElementById("view-loneoversyn")?.classList.toggle("lo-tomt", tomt);
   if (tomt && outEl) outEl.innerHTML = '<p class="tomt-lage">Ange en pott ovan så visas utfallet här.</p>';
+  _ritaPrognosPott(d, vm);
 }
 function foreEfterFigur({ rader, titel, beskrivning, format = "pct", kolumner = ["Före", "Efter"] }) {
   const alla = rader.flatMap((r) => [r.fore, r.efter]), p = (v) => talformat(v, format), [a, b] = kolumner, kvot = format === "pct";
@@ -17138,6 +17181,64 @@ function _ritaPrognosLutning(d, sim) {
     }),
     urval: [niva === "bas" ? URVAL.bas : URVAL.yrkesgrupp, URVAL.antal]
   });
+}
+function _fcPottFigur(rader) {
+  const kr2 = (v) => talformat(v, "kr");
+  const y = (b) => "BAS " + b.bas;
+  const serie = (namn, farg, falt) => ({
+    marke: "stapel",
+    lage: "staplad",
+    riktning: "liggande",
+    serie: namn,
+    farg,
+    data: rader.map((b) => ({ y: y(b), x: Math.round(b[falt]), bas: b.bas, n: b.n, tot: Math.round(b.generell + b.riktad), markering: markeringFor(b.bas) })),
+    tips: (d) => [[d.y], [namn, `${kr2(d.x)}/mån`], ["Totalt i intervallet", `${kr2(d.tot)}/mån`], ["Antal", String(d.n)]]
+  });
+  return {
+    beskrivning: `Pottfördelning per ${T.niva.en}: generellt påslag och riktade potter i kronor per månad.`,
+    urval: URVAL.bas,
+    x: { skala: "linjar", titel: "Kostnad per månad (kr)", format: "kr" },
+    y: { skala: "band", ordning: rader.map(y) },
+    hojd: Math.max(170, 80 + rader.length * 32),
+    lager: [
+      serie("Generellt påslag", PALETT.uppdelning.struktur, "generell"),
+      serie("Riktade potter", PALETT.uppdelning.lonesattning, "riktad")
+    ]
+  };
+}
+function _ritaPrognosPott(d, vm) {
+  const kort = document.getElementById("forecast-pott-kort");
+  const el = document.getElementById("chart-forecast-pott");
+  const not = document.getElementById("forecast-pott-not");
+  if (!kort || !el) return;
+  if (!d || !vm || vm.tomt || !vm.sim?.perGroup?.length) {
+    kort.hidden = true;
+    rensaFigur(el);
+    if (not) not.innerHTML = "";
+    return;
+  }
+  const perBas = /* @__PURE__ */ new Map();
+  for (const g of vm.sim.perGroup) {
+    if (!perBas.has(g.bas)) perBas.set(g.bas, { bas: g.bas, n: 0, generell: 0, riktad: 0 });
+    const b = perBas.get(g.bas);
+    b.n += g.n;
+    b.generell += g.generellKostnad || 0;
+    b.riktad += g.riktadKostnad || 0;
+  }
+  const ordning = hamtaBasIntervall();
+  const alla = ordning.map((b) => perBas.get(b)).filter(Boolean);
+  const k = kTroskel();
+  const visade = alla.filter((b) => b.n >= k && b.generell + b.riktad > 0.5);
+  const dolda = alla.filter((b) => b.n < k && b.generell + b.riktad > 0.5);
+  if (!visade.length) {
+    kort.hidden = true;
+    rensaFigur(el);
+    if (not) not.innerHTML = "";
+    return;
+  }
+  kort.hidden = false;
+  if (not) not.innerHTML = dolda.length ? kMaskNot(dolda.map((b) => b.bas), `${T.niva.en}|${T.niva.fl}`) : "";
+  ritaFigur(el, _fcPottFigur(visade));
 }
 function ritaLoneoversyn() {
   const setVal = (id, v) => {
@@ -18581,6 +18682,72 @@ function ritaHandlingsplan() {
     const egna = seed.egenCount ? ` ${seed.egenCount === 1 ? "En egen rad" : `${seed.egenCount} egna rader`} står sist.` : "";
     note.innerHTML = (forifyllda ? `Förifyllt med <strong>${forifyllda}</strong> rad${forifyllda === 1 ? "" : "er"} (${seed.prioCount} från Prioritering, under referensen, och ${seed.lvCount} kandidatpar från Likvärdigt arbete) — ett utgångsläge att granska. Fyll i sakligt skäl, ansvarig, tidsplan och status direkt i raderna.` : "Mallen förifylls automatiskt med grupperna från Prioritering och Likvärdigt arbete när data och referens finns. Lägg till egna rader med knappen under tabellen, eller läs in ställningstagandet eller jämförelsestatistiken i <strong>Filer och kvalitet</strong>.") + egna + parNot;
   }
+  _hpRitaSkalDiagram(seed);
+}
+function _hpSkalFigur(underlag2) {
+  const pk = underlag2 && underlag2.perKategori;
+  if (!pk) return null;
+  const kats = (pk.kategorier || []).filter((k) => k.summa > 0).slice().sort((a, b) => b.summa - a.summa);
+  if (!kats.length) return null;
+  const kr2 = (v) => talformat(v, "kr");
+  const aterstar = pk.andel != null && pk.skillnadKr > 0 ? Math.max(0, Math.round(pk.skillnadKr * (1 - pk.andel))) : 0;
+  const ordning = [...kats.map((k) => k.namn), ...aterstar > 0 ? ["Återstår att åtgärda"] : []];
+  const skalData = kats.map((k) => ({
+    y: k.namn,
+    x: Math.round(k.summa),
+    antalGrupper: k.antalGrupper,
+    andel: k.andel,
+    etikett: k.andel != null ? `${kr2(k.summa)} · ${svPct(k.andel * 100, 0)}` : kr2(k.summa)
+  }));
+  const lager = [{
+    marke: "stapel",
+    riktning: "liggande",
+    lage: "overlagrad",
+    serie: "Sakligt skäl",
+    farg: PALETT.uppdelning.struktur,
+    data: skalData,
+    tips: (d) => [[d.y], ["Summa", `${kr2(d.x)}/mån`], ["Grupper", String(d.antalGrupper)], ...d.andel != null ? [["Andel av skillnaden", svPct(d.andel * 100, 0)]] : []]
+  }];
+  if (aterstar > 0) {
+    const andelAt = 1 - /** @type {number} */
+    pk.andel;
+    lager.push({
+      marke: "stapel",
+      riktning: "liggande",
+      lage: "overlagrad",
+      serie: "Återstår att åtgärda",
+      farg: PALETT.uppdelning.lonesattning,
+      data: [{ y: "Återstår att åtgärda", x: aterstar, andel: andelAt, antalGrupper: pk.antalGrupper, etikett: `${kr2(aterstar)} · ${svPct(andelAt * 100, 0)}` }],
+      tips: (d) => [[d.y], ["Belopp", `${kr2(d.x)}/mån`], ["Andel av skillnaden", svPct(d.andel * 100, 0)]]
+    });
+  }
+  return {
+    beskrivning: "Dokumenterade sakliga skäl per kategori (kr/månad) och eventuell återstående skillnad i grupper med skäl.",
+    x: { skala: "linjar", titel: "Belopp (kr/månad)", format: "kr" },
+    y: { skala: "band", ordning, etikettMax: 32 },
+    hojd: Math.max(160, 80 + ordning.length * 34),
+    lager
+  };
+}
+function _hpRitaSkalDiagram(seed) {
+  const kort = document.getElementById("hp-skal-diagram-kort");
+  const el = document.getElementById("chart-hp-skal");
+  const not = document.getElementById("hp-skal-diagram-not");
+  if (!kort || !el) return;
+  const underlag2 = _hpSkalUnderlag(seed);
+  const fig = _hpSkalFigur(underlag2);
+  if (!fig) {
+    kort.hidden = true;
+    rensaFigur(el);
+    if (not) not.textContent = "";
+    return;
+  }
+  kort.hidden = false;
+  const pk = underlag2.perKategori;
+  if (not) {
+    not.textContent = pk.andel != null ? `Sammanlagt ${svKr(pk.summa)}/mån (${svPct(pk.andel * 100, 0)} av skillnaden i de ${pk.antalGrupper} grupperna med dokumenterade skäl).` : `Sammanlagt ${svKr(pk.summa)}/mån i ${pk.antalGrupper} ${pk.antalGrupper === 1 ? "grupp" : "grupper"} med dokumenterade skäl.`;
+  }
+  ritaFigur(el, fig);
 }
 function _hpSpegla(nyckel, varde) {
   const el = [...document.querySelectorAll("#handlingsplan-tbody [data-hp-spegel]")].find((s) => (
@@ -18806,11 +18973,10 @@ function ritaStruktur() {
         else if (Math.abs(p90.gapPct) > Math.abs(p10.gapPct) + 1) tolk = "<strong>Glastak:</strong> skillnaden är störst bland de högst betalda. Granska befordran och lönesättning i toppen.";
         else tolk = "Skillnaden är ungefär lika stor i hela lönefördelningen.";
       }
-      const maxG = Math.max(...dist.map((x) => Math.abs(x.gapPct || 0)), 0.01);
       distEl.innerHTML = `<p class="text-dampad-sm marg-0-0-10">Kvinnors lön i procent av mäns vid olika percentiler i fördelningen. Under 100 % betyder att kvinnor ligger lägre.</p>
             <div class="mb-10" id="chart-struktur-percentiler"></div>
-            <table class="data-table st-088">${antalRubrik(totKv, ma.length)}<thead><tr><th>Percentil</th><th class="t-hoger">Kvinnor</th><th class="t-hoger">Män</th><th class="t-hoger">Kvinnors lön i % av mäns</th><th class="bredd-32p"></th></tr></thead><tbody>
-            ${dist.map((x) => `<tr><td>P${x.p}</td><td class="t-hoger">${kr2(x.kv)}</td><td class="t-hoger">${kr2(x.ma)}</td><td class="t-hoger">${andelAvMan(x.gapPct)}</td><td><div class="rund-5 hojd-10 min-bredd-2 bg-accent" data-stil-bredd="${(Math.abs(x.gapPct || 0) / maxG * 100).toFixed(0)}%"></div></td></tr>`).join("")}
+            <table class="data-table st-088">${antalRubrik(totKv, ma.length)}<thead><tr><th>Percentil</th><th class="t-hoger">Kvinnor</th><th class="t-hoger">Män</th><th class="t-hoger">Kvinnors lön i % av mäns</th></tr></thead><tbody>
+            ${dist.map((x) => `<tr><td>P${x.p}</td><td class="t-hoger">${kr2(x.kv)}</td><td class="t-hoger">${kr2(x.ma)}</td><td class="t-hoger">${andelAvMan(x.gapPct)}</td></tr>`).join("")}
             </tbody></table>${tolk ? `<p class="fs-sm marg-8-0-0">${tolk}</p>` : ""}`;
       tillampaDataStil(distEl);
     }
@@ -19705,7 +19871,9 @@ function _lpRitaBandkarta(karta) {
     _lpIngetDiagram(el, `${stor(adjektiv({ utrum: "ingen", neutrum: "inget", plural: "inga" }, T.niva))} ${T.niva.en} har ett användbart P10–P90-spann i policyn.`);
     return;
   }
-  ritaFigur(el, _lpBandkartaFigur(karta), { hojd: 460 });
+  ritaFigur(el, _lpBandkartaFigur(karta), { hojd: 460, vidKlick: (d) => {
+    if (d?.aid != null && d?.bas != null) oppnaGruppdossier(`${d.aid}|${d.bas}`);
+  } });
 }
 function _lpKonsdominans() {
   return [["Kvinnodominerad", PALETT.kon.kvinna, (a) => konsklassNu(a) === "kvinnodominerad"], ["Mansdominerad", PALETT.kon.man, (a) => konsklassNu(a) === "mansdominerad"], ["Blandad", PALETT.semantic.neutral, (a) => konsklassNu(a) === "blandad"]];
@@ -19722,6 +19890,7 @@ function _lpBandkartaFigur({ bas, punkter }) {
     storlek: Math.max(3.5, Math.min(9, Math.sqrt(p.n) * 1.1)),
     kvAndel: p.kvAndel,
     n: p.n,
+    aid: p.aid,
     yrke: p.yrke,
     bas: p.bas,
     niva: p.niva,
@@ -19860,7 +20029,7 @@ function _lpFigurEfterlevnad(rows) {
     urval: URVAL.bas,
     x: { skala: "band" },
     y: { skala: "linjar", titel: "Andel av de anställda (%)", doman: [0, 100] },
-    hojd: Math.max(260, 60 + rows.length * 38),
+    hojd: 320,
     // Två nyanser kring en neutral mitt (under — inom — över), inte rött och grönt: läget i spannet är en riktning.
     lager: [
       serie("Under P10", _LP_LAGE.under, "under"),
@@ -20918,8 +21087,8 @@ function _rrHantelFigur(rader, { harStatistik, harStallningstagande }) {
   const kr2 = (v) => talformat(v, "kr");
   const lager = serier.flatMap((s, i) => {
     const forskjutning = (i - (serier.length - 1) / 2) * steg;
-    const med = rader.map((r) => ({ y: r.namn, bas: r.bas, yrke: r.yrke, sektor: r.aid != null ? sektorsnamn(r.aid) : void 0, n: r.n, v: r[s.nyckel] })).filter((d) => d.v && d.v.median != null);
-    const falt = (d) => ({ ...d.bas != null ? { bas: d.bas } : {}, ...d.yrke != null ? { yrke: d.yrke } : {}, ...d.sektor != null ? { sektor: d.sektor } : {}, ...d.n != null ? { n: d.n } : {} });
+    const med = rader.map((r) => ({ y: r.namn, aid: r.aid, bas: r.bas, yrke: r.yrke, sektor: r.aid != null ? sektorsnamn(r.aid) : void 0, n: r.n, v: r[s.nyckel] })).filter((d) => d.v && d.v.median != null);
+    const falt = (d) => ({ ...d.bas != null ? { bas: d.bas, markering: markeringFor(d.bas, d.aid) } : {}, ...d.yrke != null ? { yrke: d.yrke } : {}, ...d.sektor != null ? { sektor: d.sektor } : {}, ...d.n != null ? { n: d.n } : {} });
     return [
       {
         marke: "intervall",
@@ -20944,6 +21113,7 @@ function _rrHantelFigur(rader, { harStatistik, harStallningstagande }) {
   });
   return {
     beskrivning: `Månadslönen per ${T.enhet.en}, med ${serier.map((s) => s.namn.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " och $1")} bredvid varandra i raden${harStallningstagande ? "; ställningstagandet är referenspunkten" : ""}. Bandet är P10–P90 och strecket medianen. Samma värden står i tabellen ovanför.`,
+    paneler: "auto",
     urval: [URVAL.bas, URVAL.yrkesgrupp, URVAL.sektor, URVAL.antal],
     x: { skala: "linjar", format: "kr", titel: "Månadslön (kr)" },
     y: { skala: "band", ordning: rader.map((r) => r.namn), etikettMax: 40 },
@@ -22686,7 +22856,7 @@ function _abHantelFigur(j, forraAr, nuAr) {
     rader: rader.map((r) => ({
       namn: r.namn,
       yrke: r.namn,
-      ...r.bas != null ? { bas: r.bas } : {},
+      ...r.bas != null ? { bas: r.bas, markering: markeringFor(r.bas) } : {},
       ...antal.get(r.namn) != null ? { n: antal.get(r.namn) } : {},
       fore: +r.fore.toFixed(1),
       efter: +r.efter.toFixed(1),
@@ -22697,7 +22867,7 @@ function _abHantelFigur(j, forraAr, nuAr) {
     format: "pct",
     beskrivning: `Kvinnors medianlön i procent av mäns per ${T.enhet.en} och ${T.niva.en}, ${forraAr} (strecket) och ${nuAr} (punkten), sorterade efter förändringens storlek. Grön när kvoten närmat sig lika lön, orange när den fjärmat sig; linjen vid 100 % är lika lön.`
   });
-  return { ..._abEtiketterBortFranStrecket(fig), urval: [URVAL.bas, URVAL.yrkesgrupp, URVAL.antal] };
+  return { ..._abEtiketterBortFranStrecket(fig), paneler: "auto", urval: [URVAL.bas, URVAL.yrkesgrupp, URVAL.antal] };
 }
 function _abEtiketterBortFranStrecket(fig) {
   const punkt = (
@@ -22777,7 +22947,30 @@ function _abSkalHtml(j, forraAr, nuAr) {
   const tabell = `<div class="table-container"><table class="data-table st-088" id="arsjamforelse-skal"><thead><tr><th scope="col">Kategori</th><th scope="col" class="t-hoger">Förra året (${forraAr})</th><th scope="col" class="t-hoger">I år (${nuAr})</th><th scope="col" class="t-hoger">Förändring</th></tr></thead><tbody>` + b.kategorier.map((k) => rad(k.namn, k.forra, k.nu, k.diff)).join("") + rad("Totalt", b.totalt.forra.antalGrupper ? b.totalt.forra : null, b.totalt.nu.antalGrupper ? b.totalt.nu : null, totDiff, true) + "</tbody></table></div>";
   const grupper = b.grupper.length ? `<ul class="fs-sm marg-6-0-4" id="arsjamforelse-skal-grupper">${b.grupper.map((g) => `<li><strong>${esc(_abSkalGrupp(g))}</strong>: förra året ${esc(_abSkalLista(g.forra.skal))}, i år ${esc(_abSkalLista(g.nu.skal))}.${_abSkillnadText(g.forra.skillnadKr, g.nu.skillnadKr)}</li>`).join("")}</ul>` : "";
   const saknas = b.saknasIAr.length ? `<p class="text-dampad-sm marg-6-0-2">Hade sakliga skäl förra året men inte i år (${b.saknasIAr.length}). Gruppen kan sakna skäl eller inte längre finnas i handlingsplanen:</p><ul class="fs-sm marg-0-0-4">${b.saknasIAr.map((g) => `<li>${esc(_abSkalGrupp(g))}</li>`).join("")}</ul>` : "";
-  return rubrik + tabell + grupper + saknas + `<p class="text-dampad-xs marg-4-0-0">Beloppen är summan av skälen i kronor per månad; andelen är av skillnaden i de grupper som hade skäl det året. Kategorierna och beloppen är organisationens bedömning. Verktyget räknar bara om beloppen till andelar av skillnaden. Bara grupper med minst ${j.kGrans} ${personOrd(j.kGrans)}. En grupp där ett kön hade färre personer än minsta gruppstorlek har bara kategorierna i bokslutet och räknas inte med i beloppen.</p>`;
+  const skalKats = (b.kategorier || []).filter((k) => k.forra?.summa > 0 || k.nu?.summa > 0);
+  const diagram = skalKats.length ? '<div class="chart-container marg-8-0"><div id="chart-arsjamforelse-skal"></div></div>' : "";
+  return rubrik + diagram + tabell + grupper + saknas + `<p class="text-dampad-xs marg-4-0-0">Beloppen är summan av skälen i kronor per månad; andelen är av skillnaden i de grupper som hade skäl det året. Kategorierna och beloppen är organisationens bedömning. Verktyget räknar bara om beloppen till andelar av skillnaden. Bara grupper med minst ${j.kGrans} ${personOrd(j.kGrans)}. En grupp där ett kön hade färre personer än minsta gruppstorlek har bara kategorierna i bokslutet och räknas inte med i beloppen.</p>`;
+}
+function _abSkalFigur(j, forraAr, nuAr) {
+  const kats = (j?.bedomningar?.kategorier || []).filter((k) => k.forra?.summa > 0 || k.nu?.summa > 0);
+  if (!kats.length) return null;
+  const kr2 = (v) => talformat(v, "kr");
+  const ordning = kats.map((k) => k.namn);
+  const serie = (ar, farg, falt) => ({
+    marke: "stapel",
+    riktning: "liggande",
+    serie: String(ar),
+    farg,
+    data: kats.map((k) => ({ y: k.namn, x: Math.round(k[falt]?.summa || 0), etikett: k[falt]?.summa ? kr2(k[falt].summa) : "" })),
+    tips: (d) => [[d.y], [String(ar), `${kr2(d.x)}/mån`]]
+  });
+  return {
+    beskrivning: `Dokumenterade sakliga skäl per kategori, ${forraAr} jämfört med ${nuAr}, i kronor per månad.`,
+    x: { skala: "linjar", titel: "Summa sakliga skäl (kr/månad)", format: "kr" },
+    y: { skala: "band", ordning, etikettMax: 32 },
+    hojd: Math.max(180, 90 + ordning.length * 40),
+    lager: [serie(forraAr, PALETT.semantic.neutral, "forra"), serie(nuAr, PALETT.uppdelning.struktur, "nu")]
+  };
 }
 function _abGruppAntal(g, nuAr) {
   if (g.nKv == null || g.nMa == null) return null;
@@ -22829,6 +23022,11 @@ function ritaArsjamforelse() {
   if (elBas) {
     const fig = _abBasHantelFigur(j, forra.ar, nu.ar);
     if (fig) ritaFigur(elBas, fig);
+  }
+  const elSkal = document.getElementById("chart-arsjamforelse-skal");
+  if (elSkal) {
+    const fig = _abSkalFigur(j, forra.ar, nu.ar);
+    if (fig) ritaFigur(elSkal, fig);
   }
 }
 
@@ -23390,6 +23588,7 @@ function _skalUppdatera() {
     if (sp) sp.textContent = _hpSkalSammanfattning(s.nyckel, skillnad);
     btn.setAttribute("aria-label", _hpSkalEtikett(s.nyckel, btn.dataset.hpGrupp || "", skillnad));
   });
+  _hpRitaSkalDiagram();
 }
 function uppstartSakligaSkal() {
   document.addEventListener("click", (e) => {
@@ -27674,7 +27873,7 @@ function _lvRitaTopp(result, vm) {
 var _LV_KRAV_SERIER = [
   { dominans: "kvinnodominerad", serie: "Kvinnodominerad", farg: () => PALETT.kon.kvinna, symbol: "cirkel" },
   { dominans: "mansdominerad", serie: "Mansdominerad", farg: () => PALETT.kon.man, symbol: "triangelHoger" },
-  { dominans: "blandad", serie: "Blandad", farg: () => PALETT.semantic.neutral, symbol: "cirkel" }
+  { dominans: "blandad", serie: "Blandad", farg: () => PALETT.semantic.neutral, symbol: "kvadrat" }
 ];
 function _lvKravFigur({ medPoang, basOrdning, linje: hornen, punkter }) {
   const kr2 = (v) => talformat(v, "kr");
@@ -27693,6 +27892,7 @@ function _lvKravFigur({ medPoang, basOrdning, linje: hornen, punkter }) {
       y: Math.round(g.median),
       ...g.forskjutning ? { forskjutning: g.forskjutning } : {},
       storlek: storlek(g.n),
+      aid: g.aid,
       namn: g.namn,
       bas: g.bas,
       sektor: sektorsnamn(g.aid),
@@ -27713,7 +27913,30 @@ function _lvKravFigur({ medPoang, basOrdning, linje: hornen, punkter }) {
       ...medPoang ? [[d.uppskattad ? `Poäng (efter ${T.niva.bf})` : "Arbetsvärderingspoäng", talformat(d.krav, "antal")]] : []
     ]
   })).filter((l) => l.data.length);
-  if (linje.length >= 2) lager.unshift({ marke: "linje", serie: medPoang ? "Nivå efter kraven (trend)" : `Nivå per ${T.niva.en}`, farg: PALETT.semantic.mork, streck: "streckad", tjocklek: 1.5, data: linje });
+  const beraknaLinje = (pts) => {
+    if (medPoang) {
+      const reg = linjarRegression(pts.map((p) => [p.x, p.y]));
+      if (!reg) return [];
+      const xs = pts.map((p) => p.x), a = Math.min(...xs), b = Math.max(...xs);
+      return a < b ? [{ x: a, y: reg.m * a + reg.b }, { x: b, y: reg.m * b + reg.b }] : [];
+    }
+    const perBas = /* @__PURE__ */ new Map();
+    for (const p of pts) {
+      if (!perBas.has(p.bas)) perBas.set(p.bas, []);
+      perBas.get(p.bas).push(p.y);
+    }
+    const rader = basOrdning.filter((b) => perBas.has(b)).map((bas) => ({ x: "BAS " + bas, y: median(perBas.get(bas)), bas }));
+    return rader.length >= 2 ? rader : [];
+  };
+  if (linje.length >= 2 && lager.length) lager.unshift({
+    marke: "linje",
+    serie: medPoang ? "Nivå efter kraven (trend)" : `Nivå per ${T.niva.en}`,
+    farg: PALETT.semantic.mork,
+    streck: "streckad",
+    tjocklek: 1.5,
+    data: linje,
+    harleddAv: { lager: lager.map((l) => l.serie), minN: 3, namn: medPoang ? "trendlinjen" : "nivålinjen", berakna: beraknaLinje }
+  });
   return {
     beskrivning: `En punkt per ${T.enhet.en}: arbetets krav (${medPoang ? "arbetsvärderingspoäng" : T.niva.en}) mot gruppens medianlön, med form och färg efter könsdominans (kvinnodominerad vid ${kvDomGransText().replaceAll("%", "procent")}). Den streckade linjen är nivån kraven brukar ge i organisationen.`,
     urval: [URVAL.bas, URVAL.sektor, URVAL.antal],
@@ -27736,7 +27959,12 @@ function ritaKravMotLon() {
     return;
   }
   const under = vm.antalUnder;
-  ritaFigur(el, _lvKravFigur(vm), { exportAnteckning: `${under} ${under === 1 ? "kvinnodominerad grupp ligger" : "kvinnodominerade grupper ligger"} under nivån` });
+  ritaFigur(el, _lvKravFigur(vm), {
+    exportAnteckning: `${under} ${under === 1 ? "kvinnodominerad grupp ligger" : "kvinnodominerade grupper ligger"} under nivån`,
+    vidKlick: (d) => {
+      if (d?.aid != null && d?.bas != null) oppnaGruppdossier(`${d.aid}|${d.bas}`);
+    }
+  });
   const uppskattade = vm.uppskattade;
   if (not) not.textContent = `${k > 1 ? `Bara ${T.enhet.fl} med minst ${k} personer. ` : ""}Punktens storlek följer antalet personer.` + (uppskattade ? ` ${uppskattade} ${uppskattade === 1 ? "grupp saknar" : "grupper saknar"} poäng i arbetsvärderingen och är placerade efter medianpoängen för de värderade grupperna i samma ${T.niva.en}.` : "") + (vm.utanPlats.length ? ` Kan inte placeras (ingen värderad grupp i samma ${T.niva.en}): ${vm.utanPlats.map((g) => g.namn).join(", ")}.` : "");
 }
@@ -27754,7 +27982,7 @@ var LV_PAR_ANTAL = Object.freeze({ typ: "intervall", falt: "n", namn: termText("
 function _lvParFigur(pairs, max = 14) {
   const rader = kandidatparRader(pairs, (p) => `${_rfKorta(String(p.kvLabel), 22)} mot ${_rfKorta(String(p.maLabel), 22)}`, max);
   const kr2 = (v) => talformat(v, "kr");
-  const parFalt = (p) => ({ ...p.kvBas != null && p.kvBas !== "" ? { bas: String(p.kvBas) } : {}, ...isFinite(p.gapPct) ? { gap: +p.gapPct.toFixed(1) } : {}, ...p.kvN > 0 ? { n: p.kvN } : {} });
+  const parFalt = (p) => ({ ...p.kvBas != null && p.kvBas !== "" ? { bas: String(p.kvBas), markering: markeringFor(p.kvBas, p.kvAid) } : {}, ...isFinite(p.gapPct) ? { gap: +p.gapPct.toFixed(1) } : {}, ...p.kvN > 0 ? { n: p.kvN } : {} });
   const tips = ({ p }) => [[`${p.kvLabel} (BAS ${p.kvBas})`], ["Median", kr2(p.kvMedian)], [`${p.maLabel} (BAS ${p.maBas})`], ["Median", kr2(p.maMedian)], ["Skillnad", `${svPct(p.gapPct, 1)} (${kr2(p.gapKr)})`]];
   const punkt = (serie, farg, falt, extra = {}) => ({
     marke: "punkt",
@@ -28087,13 +28315,14 @@ function byggGruppdossier(key, delat = null) {
 function oppnaGruppdossier(preselectKey) {
   const modal = document.getElementById("dossier-modal");
   if (!modal) return;
-  ritaGruppdossier(preselectKey);
   modal.style.display = "flex";
+  ritaGruppdossier(preselectKey);
   fangaFokus(modal);
 }
 function stangGruppdossier() {
   const modal = document.getElementById("dossier-modal");
   if (!modal) return;
+  rensaFigur("chart-gd-fordelning");
   slappFokus(modal);
   modal.style.display = "none";
 }
@@ -28101,6 +28330,7 @@ function ritaGruppdossier(preselectKey) {
   const sel = document.getElementById("dossier-select");
   const body = document.getElementById("dossier-body");
   if (!sel || !body) return;
+  rensaFigur("chart-gd-fordelning");
   const cands = gruppdossierKandidater();
   if (!cands.length) {
     sel.innerHTML = "";
@@ -28126,6 +28356,75 @@ function ritaGruppdossier(preselectKey) {
   behallFokus(body, () => {
     body.innerHTML = _gdRitaInnehall(d);
   });
+  const chartEl = document.getElementById("chart-gd-fordelning");
+  if (chartEl) ritaFigur(chartEl, _gdFordelningFigur(d));
+}
+function _gdFordelningFigur(d) {
+  const kr2 = (v) => talformat(v, "kr");
+  const refNamn = referensKortnamn();
+  if (d.loner) {
+    const referens = [];
+    if (d.pol && d.pol.p10 > 0 && d.pol.p90 > 0) {
+      referens.push({ typ: "zon", y0: d.pol.p10, y1: d.pol.p90, farg: PALETT.semantic.spann, opacitet: 0.25, etikett: `${refNamn} P10–P90` });
+    }
+    if (d.pol && d.pol.med > 0) {
+      referens.push({ y: d.pol.med, farg: PALETT.semantic.policy, streck: "streckad", tjocklek: 1.5, etikett: `${refNamn} median` });
+    }
+    if (d.bench && d.bench.median > 0) {
+      referens.push({ y: d.bench.median, farg: PALETT.semantic.trend, streck: "prickad", tjocklek: 1.5, etikett: "Statistikens median" });
+    }
+    const lada = (serie, farg, loner) => ({
+      marke: "lada",
+      form: "kvantiler",
+      serie,
+      farg,
+      data: loner.map((y) => ({ x: serie, y })),
+      tips: (pt, s) => s ? [[serie], ["Median", kr2(s.median)], ["Kvartiler", `${talformat(s.q1, "kr", { enhet: false })}–${kr2(s.q3)}`], ["Antal", String(s.n)]] : [[serie], ["Kvantil", kr2(pt.y)]]
+    });
+    return {
+      beskrivning: `Lönefördelning per kön (kvantilpunkter) för ${gruppNamn(d)} i BAS ${d.bas}, jämfört med tillgängliga referenser.`,
+      x: { skala: "band", ordning: ["Kvinnor", "Män"] },
+      y: { skala: "linjar", titel: "Månadslön (kr)", format: "kr" },
+      hojd: 240,
+      ...referens.length ? { referens } : {},
+      lager: [lada("Kvinnor", PALETT.kon.kvinna, d.loner.kv), lada("Män", PALETT.kon.man, d.loner.ma)]
+    };
+  }
+  const rader = [{ y: "Organisationen", lag: d.p10, hog: d.p90, med: d.median, farg: PALETT.semantic.mork }];
+  if (d.pol && d.pol.med > 0) {
+    rader.push({ y: refNamn, lag: d.pol.p10 > 0 ? d.pol.p10 : d.pol.med, hog: d.pol.p90 > 0 ? d.pol.p90 : d.pol.med, med: d.pol.med, farg: PALETT.semantic.policy });
+  }
+  if (d.bench && d.bench.median > 0) {
+    rader.push({ y: "Statistiken", lag: d.bench.p10 > 0 ? d.bench.p10 : d.bench.median, hog: d.bench.p90 > 0 ? d.bench.p90 : d.bench.median, med: d.bench.median, farg: PALETT.semantic.trend });
+  }
+  return {
+    beskrivning: `Lönespann (P10–P90) och medianlön för ${gruppNamn(d)} i BAS ${d.bas} utan könsuppdelning.`,
+    x: { skala: "linjar", titel: "Månadslön (kr)", format: "kr" },
+    y: { skala: "band", ordning: rader.map((r) => r.y) },
+    hojd: 170,
+    legend: false,
+    lager: [
+      {
+        marke: "intervall",
+        riktning: "liggande",
+        serie: "P10–P90",
+        farg: PALETT.semantic.neutral,
+        opacitet: 0.45,
+        tjocklek: 10,
+        data: rader.filter((r) => r.hog > r.lag).map((r) => ({ y: r.y, lag: r.lag, hog: r.hog, farg: r.farg })),
+        tips: (pt) => [[pt.y], ["P10–P90", `${talformat(pt.lag, "kr", { enhet: false })}–${kr2(pt.hog)}`]]
+      },
+      {
+        marke: "punkt",
+        symbol: "streck",
+        serie: "Median",
+        farg: PALETT.semantic.mork,
+        storlek: 6,
+        data: rader.map((r) => ({ y: r.y, x: r.med, farg: r.farg })),
+        tips: (pt) => [[pt.y], ["Median", kr2(pt.x)]]
+      }
+    ].filter((l) => l.data.length)
+  };
 }
 var _gdPrioLage = (status) => PRIO_STATUS_INFO[status] && PRIO_STATUS_INFO[status].label || status || "–";
 function gruppNamn(g) {
@@ -28183,6 +28482,7 @@ function _gdRitaInnehall(d) {
         ${_hpBedomningHtml(_hpBedomningar((delar) => _hpPassarGrupp(delar, String(d.aid), String(d.yrke), String(d.bas))), { medGrupp: true })}
         <div class="gd-grid">
             ${card("Nyckeltal", nyckeltal)}
+            ${card("Lönefördelning och referens", '<div id="chart-gd-fordelning"></div>')}
             ${card("Ojusterad löneskillnad", gapInner)}
             ${harAlder() ? card("Skillnad när åldern räknats bort", adjInner) : ""}
             ${card("Mot organisationens lönepolitik", polInner)}
@@ -28991,6 +29291,7 @@ function lsBasVymodell() {
   const d = hamtaData();
   return vymodellLonestruktur(d, { bas: hamtaBasIntervall(), k: kTroskel(), golv: statGolv(), litetUnderlag: LITET_UNDERLAG, oversikt: _laOversiktRader(d) });
 }
+var _laLadorVy = "lada";
 function ritaLoneskillnadPerBas(vm) {
   const fmt = new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", maximumFractionDigits: 0 });
   const overviewEl = document.getElementById("chart-skevhet-overview");
@@ -29001,7 +29302,7 @@ function ritaLoneskillnadPerBas(vm) {
     _laOversiktTabell(vm.oversikt);
     const ladEl = document.getElementById("chart-skevhet-lador");
     if (ladEl) {
-      const { figur, utelamnade } = _konTathetFigur(hamtaData(), true, kTroskel());
+      const { figur, utelamnade } = _konTathetFigur(hamtaData(), true, kTroskel(), { form: _laLadorVy });
       if (figur.lager.length) ritaFigur(ladEl, figur, { tomtext: `${stor(adjektiv({ utrum: "ingen", neutrum: "inget", plural: "inga" }, T.niva))} ${T.niva.en} har minst ${kTroskel()} ${personOrd(kTroskel())} av ett kön.` });
       else rensaFigur(ladEl);
       const not = document.getElementById("skevhet-lador-not");
@@ -29149,6 +29450,7 @@ function ritaLikaArbete(vm, { reg: given } = {}) {
   if (!vm) return;
   const fmt = new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", maximumFractionDigits: 0 });
   _laRitaTratt(vm.tratt);
+  _laRitaSpridning(hamtaData(), kTroskel());
   const rows = vm.grupper.map((g) => {
     if (g.samladMedian) {
       return { ...g, statusKlass: "", status: `<span class="f-dampad la-status la-status-liten" title="Könsuppdelningen är för liten: ett kön har färre än ${kTroskel()} ${personOrd(kTroskel())}"><span class="bara-export">Könsuppdelningen är för liten (</span>ett kön n &lt; ${kTroskel()}<span class="bara-export">)</span></span>` };
@@ -29401,9 +29703,88 @@ function _laRitaTratt(u) {
     _sattDiagramMetodNot("chart-la-tratt", null);
     return;
   }
-  ritaFigur(el, _laTrattFigur(u));
+  ritaFigur(el, _laTrattFigur(u), { vidKlick: (d) => {
+    if (d?.p?.aid != null && d?.p?.bas != null) oppnaGruppdossier(`${d.p.aid}|${d.p.bas}`);
+  } });
   _sattDiagramMetodNot("chart-la-tratt", _laTrattGlesNot(u.punkter.length));
   if (not) not.textContent = `En punkt per ${T.enhet.en} i ${artikel(T.niva)} ${T.niva.en} där både kvinnor och män når minsta gruppstorlek. Statusen per grupp står i tabellen nedan och i Lika arbete AID × BAS; en punkt utanför gränserna är en av statusens två delar, den andra är storleken (minst 3 %). Punktens färg bygger på en omkastning av könen inom gruppen (1 000 gånger; för grupper över 300 personer en normalapproximation) och gäller gruppens egna löner och antal; det skuggade fältet är en jämn kurva för orientering, ritad för lika många kvinnor som män. Gränserna är ett stöd för bedömningen, inte ett test som friar eller fäller.`;
+}
+function _laSpridningFigur(punkter) {
+  const tips = (d) => [
+    [`${d.yrke} · BAS ${d.bas}`],
+    ["Lönespridning (P90−P10)/med", talformat(d.x, "pct")],
+    ["Kvinnors median", `${talformat(d.y, "pct")} av männens`],
+    ["Antal kvinnor / män", `${d.nKv} / ${d.nMa}`]
+  ];
+  const avviker = (p) => Math.abs(100 - p.kvot) >= 3;
+  const lager = (serie, farg, symbol, valj) => ({
+    marke: "punkt",
+    serie,
+    farg,
+    symbol,
+    storlek: 6,
+    etikettLage: "undvik",
+    data: punkter.filter(valj).map((p) => ({
+      x: +p.spridning.toFixed(1),
+      y: +p.kvot.toFixed(1),
+      aid: p.aid,
+      yrke: p.yrke,
+      bas: p.bas,
+      sektor: sektorsnamn(p.aid),
+      n: p.n,
+      nKv: p.nKv,
+      nMa: p.nMa,
+      markering: markeringFor(p.bas, p.aid)
+    })),
+    tips
+  });
+  return {
+    beskrivning: `Lönespridning inom ${T.enhet.en} i ${T.niva.en} ((P90 − P10) / median i procent) mot kvinnors medianlön i procent av mäns. Bara grupper där båda könen når minsta gruppstorlek ingår.`,
+    urval: [URVAL.bas, URVAL.yrkesgrupp, URVAL.sektor, URVAL.antal],
+    x: { skala: "linjar", titel: "Lönespridning inom gruppen ((P90 − P10) / median, %)" },
+    y: { skala: "linjar", titel: "Kvinnors median i % av mäns" },
+    hojd: 320,
+    referens: [
+      { typ: "zon", y0: 97, y1: 103, farg: PALETT.semantic.ok, opacitet: 0.08, etikett: "±3 %" },
+      { y: 100, farg: PALETT.semantic.mork, tjocklek: 1.5, etikett: "Lika lön" }
+    ],
+    lager: [
+      lager("Under 3 % skillnad", PALETT.semantic.ok, "cirkel", (p) => !avviker(p)),
+      lager("Minst 3 % skillnad", PALETT.semantic.varning, "romb", avviker)
+    ].filter((l) => l.data.length)
+  };
+}
+function _laRitaSpridning(d, k) {
+  const el = document.getElementById("chart-la-spridning");
+  const kort = document.getElementById("la-spridning-kort");
+  if (!el || !kort) return;
+  const grp = /* @__PURE__ */ new Map();
+  for (const r of d || []) {
+    if (!(r.lon > 0) || !r.bas) continue;
+    const aid = aidAvYrke(r.yrke), key = `${aid}|${r.bas}`;
+    if (!grp.has(key)) grp.set(key, { aid, bas: r.bas, yrke: r.yrke, kv: [], ma: [], alla: [] });
+    const g = grp.get(key);
+    g.alla.push(r.lon);
+    if (arKvinna(r)) g.kv.push(r.lon);
+    else if (arMan(r)) g.ma.push(r.lon);
+  }
+  const punkter = [];
+  for (const g of grp.values()) {
+    if (g.kv.length < k || g.ma.length < k) continue;
+    const med = median(g.alla), p10 = kvantil(g.alla, 0.1), p90 = kvantil(g.alla, 0.9);
+    const medKv = median(g.kv), medMa = median(g.ma);
+    if (!(med > 0) || !(medMa > 0)) continue;
+    punkter.push({ aid: g.aid, bas: g.bas, yrke: g.yrke, spridning: (p90 - p10) / med * 100, kvot: medKv / medMa * 100, n: g.alla.length, nKv: g.kv.length, nMa: g.ma.length });
+  }
+  if (punkter.length < 2) {
+    kort.hidden = true;
+    rensaFigur(el);
+    return;
+  }
+  kort.hidden = false;
+  ritaFigur(el, _laSpridningFigur(punkter), { vidKlick: (pt) => {
+    if (pt?.aid != null && pt?.bas != null) oppnaGruppdossier(`${pt.aid}|${pt.bas}`);
+  } });
 }
 function _skevhetAndelFigur(rader) {
   const serie = (namn, farg, falt) => ({
@@ -29543,6 +29924,11 @@ function uppstartLikaArbete() {
     document.querySelectorAll("#skevhet-table tbody tr").forEach((tr) => {
       tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none";
     });
+  });
+  document.getElementById("skevhet-lador-vy")?.addEventListener("change", (e) => {
+    _laLadorVy = /** @type {HTMLSelectElement} */
+    e.target.value === "kvantiler" ? "kvantiler" : "lada";
+    if (hamtaData().length) ritaLoneskillnadPerBas(lsBasVymodell());
   });
 }
 

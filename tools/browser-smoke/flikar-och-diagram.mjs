@@ -336,7 +336,7 @@ export async function flikarOchDiagram() {
         console.log(`    (fliken är ${skarmar} skärmhöjder med bara första avsnittet öppet)`);
         await page.click('#avsnitt-ak-struktur > summary');
         await page.waitForTimeout(700);
-        ok(await page.evaluate(() => { const s = document.querySelector('#chart-demo-pyramid svg'); return !!s && s.getBoundingClientRect().width > 300; }), 'åldersstrukturen ritas i full bredd när avsnittet fälls ut');
+        ok(await page.evaluate(() => { const s = document.querySelector('#chart-demo-hist svg'); return !!s && s.getBoundingClientRect().width > 300; }), 'åldersstrukturen ritas i full bredd när avsnittet fälls ut');
     }
 
     console.log('\n── Prioritering: resultatet först ──');

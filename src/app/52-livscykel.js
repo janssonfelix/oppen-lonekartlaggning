@@ -385,15 +385,27 @@ function _ritaLivscykelDiagram(r, el) {
 
 function _livscykelFigur(r) {
     const band = (serie, farg, pred) => ({ marke: 'band', serie, farg, opacitet: 0.18, legend: false, data: pred.map(p => ({ x: p.age, lag: p.lo, hog: p.hi })) });
-    const kurva = (serie, kon, farg, pred, streck) => ({ marke: 'linje', serie, farg, tjocklek: 3, streck, data: pred.map(p => ({ x: p.age, y: p.lon })),
-        tips: d => [[`${kon}, ${d.x} år`], ['Predikterad lön', talformat(d.y, 'kr')]] });
+    const kvByAge = new Map(r.predKvinna.map(p => [p.age, p.lon]));
+    const maByAge = new Map(r.predMan.map(p => [p.age, p.lon]));
+    const kurva = (serie, kon, farg, pred, streck, motByAge) => ({ marke: 'linje', serie, farg, tjocklek: 3, streck,
+        data: pred.map(p => ({ x: p.age, y: p.lon, lo: p.lo, hi: p.hi, motLon: motByAge.get(p.age) ?? null })),
+        tips: d => {
+            const rader = [[`${kon}, ${d.x} år`], ['Predikterad lön', talformat(d.y, 'kr')],
+                ['95 % KI', `${talformat(d.lo, 'kr', { enhet: false })}–${talformat(d.hi, 'kr')}`]];
+            if (d.motLon != null && d.motLon > 0) {
+                const kv = kon === 'Kvinna' ? d.y : d.motLon, ma = kon === 'Kvinna' ? d.motLon : d.y;
+                const diffKr = Math.round(kv - ma), diffPct = (kv / ma - 1) * 100;
+                rader.push(['Skillnad (kv mot mä)', `${svTecken(diffKr)}${talformat(Math.abs(diffKr), 'kr')} (${svTecken(diffPct, 1)}${svPct(Math.abs(diffPct), 1)})`]);
+            }
+            return rader;
+        } });
     return { beskrivning: `Predikterade lönekurvor för kvinnor och män, kvinnor ${r.predKvinna[0].age}–${r.predKvinna[r.predKvinna.length - 1].age} år och män ${r.predMan[0].age}–${r.predMan[r.predMan.length - 1].age} år (underlagets åldrar), vid BAS ${r.fixBas} (valt intervall). ` +
             `Vid ${r.alderFran} år är skillnaden, kvinnor mot män, ${svTal(r.gapFran, 1)} procent, vid ${r.alderTill} år ${svTal(r.gapTill, 1)} procent. Skuggade band visar 95 % konfidensintervall.`,
         x: { skala: 'linjar', titel: `Ålder — predikterad lönekurva för BAS ${r.fixBas} (valt intervall)` },
         y: { skala: 'linjar', titel: 'Predikterad månadslön (kr)', format: 'kr' },
         lager: [band('Kvinna 95 % KI', PALETT.kon.kvinna, r.predKvinna), band('Man 95 % KI', PALETT.kon.man, r.predMan),
-                kurva('Kvinna (predikterad lön)', 'Kvinna', PALETT.kon.kvinna, r.predKvinna, 'hel'),
-                kurva('Man (predikterad lön)', 'Man', PALETT.kon.man, r.predMan, 'streckad')] };
+                kurva('Kvinna (predikterad lön)', 'Kvinna', PALETT.kon.kvinna, r.predKvinna, 'hel', maByAge),
+                kurva('Man (predikterad lön)', 'Man', PALETT.kon.man, r.predMan, 'streckad', kvByAge)] };
 }
 
 /**

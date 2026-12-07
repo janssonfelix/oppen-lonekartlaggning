@@ -105,7 +105,12 @@ export async function diagramkarnan() {
         await oppnaFlik(page, '.nav-item[data-tab="kon"]');
         await page.evaluate(() => document.querySelectorAll('details.avsnitt').forEach(d => { d.open = true; }));
         await page.waitForTimeout(700);
-        if (BILDER) await page.locator('#chart-demo-pyramid').screenshot({ path: `${BILDER}/pyramid-${NAMN}.png` });
+        if (BILDER) {
+            await page.selectOption('#demo-fordelning-vy', 'pyramid');
+            await page.waitForTimeout(300);
+            await page.locator('#chart-demo-hist').screenshot({ path: `${BILDER}/pyramid-${NAMN}.png` });
+            await page.selectOption('#demo-fordelning-vy', 'hist');
+        }
 
         // Närmaste punkt (Ålder & karriär) och trädkartan (Struktur).
         await page.locator('#chart-kon-scatter').scrollIntoViewIfNeeded();

@@ -10,6 +10,7 @@
 // både Excel-exporten och skärm-mallen (ritaHandlingsplan) använder samma logik.
 // Varifrån en förifylld rad kommer, som kolumnen Underlag och exporterna säger det.
 import { neutraliseraCell } from '../lib/csv.js';
+import { talformat } from '../lib/figur.js';
 import { periodkostnad, periodOrd } from '../lib/kostnad.js';
 import { parMinstaGrupp } from '../lib/ktroskel.js';
 import { liknarPersonuppgift } from '../lib/organisationspaket.js';
@@ -21,6 +22,8 @@ import { demoFilnamn, idagDatum, rapporteraFel } from './03-hjalpfunktioner.js';
 import { navigeraTill } from './05-tabeller-och-lankar.js';
 import { _parForRedovisning, _parUtelamnadeNot, kInstalld } from './06-k-troskel.js';
 import { T } from './09-termer.js';
+import { rensaFigur, ritaFigur } from './10-diagramritare.js';
+import { PALETT } from './10-diagramtema.js';
 import { hamtaData, state } from './12-tillstand.js';
 import { _laggTillMetodblad, _visaExportvarning } from './22-exporthjalpare.js';
 import { medExportLage } from './23-exportgrind.js';
@@ -378,6 +381,71 @@ export function ritaHandlingsplan() {
             ? `Förifyllt med <strong>${forifyllda}</strong> rad${forifyllda === 1 ? '' : 'er'} (${seed.prioCount} från Prioritering, under referensen, och ${seed.lvCount} kandidatpar från Likvärdigt arbete) — ett utgångsläge att granska. Fyll i sakligt skäl, ansvarig, tidsplan och status direkt i raderna.`
             : 'Mallen förifylls automatiskt med grupperna från Prioritering och Likvärdigt arbete när data och referens finns. Lägg till egna rader med knappen under tabellen, eller läs in ställningstagandet eller jämförelsestatistiken i <strong>Filer och kvalitet</strong>.') + egna + parNot;
     }
+    _hpRitaSkalDiagram(seed);
+}
+
+/**
+ * Bygger liggande stapeldiagram för dokumenterade sakliga skäl per kategori och återstående skillnad.
+ * Tar emot k-grindat underlag från `_hpSkalUnderlag`.
+ * @param {ReturnType<typeof _hpSkalUnderlag>} underlag
+ */
+export function _hpSkalFigur(underlag) {
+    const pk = underlag && underlag.perKategori;
+    if (!pk) return null;
+    const kats = (pk.kategorier || []).filter(k => k.summa > 0).slice().sort((a, b) => b.summa - a.summa);
+    if (!kats.length) return null;
+    const kr = v => talformat(v, 'kr');
+    const aterstar = pk.andel != null && pk.skillnadKr > 0 ? Math.max(0, Math.round(pk.skillnadKr * (1 - pk.andel))) : 0;
+    const ordning = [...kats.map(k => k.namn), ...(aterstar > 0 ? ['Återstår att åtgärda'] : [])];
+    const skalData = kats.map(k => ({
+        y: k.namn, x: Math.round(k.summa), antalGrupper: k.antalGrupper, andel: k.andel,
+        etikett: k.andel != null ? `${kr(k.summa)} · ${svPct(k.andel * 100, 0)}` : kr(k.summa)
+    }));
+    /** @type {any[]} */
+    const lager = [{
+        marke: 'stapel', riktning: 'liggande', lage: 'overlagrad', serie: 'Sakligt skäl', farg: PALETT.uppdelning.struktur,
+        data: skalData,
+        tips: d => [[d.y], ['Summa', `${kr(d.x)}/mån`], ['Grupper', String(d.antalGrupper)], ...(d.andel != null ? [['Andel av skillnaden', svPct(d.andel * 100, 0)]] : [])]
+    }];
+    if (aterstar > 0) {
+        const andelAt = 1 - /** @type {number} */ (pk.andel);
+        lager.push({
+            marke: 'stapel', riktning: 'liggande', lage: 'overlagrad', serie: 'Återstår att åtgärda', farg: PALETT.uppdelning.lonesattning,
+            data: [{ y: 'Återstår att åtgärda', x: aterstar, andel: andelAt, antalGrupper: pk.antalGrupper, etikett: `${kr(aterstar)} · ${svPct(andelAt * 100, 0)}` }],
+            tips: d => [[d.y], ['Belopp', `${kr(d.x)}/mån`], ['Andel av skillnaden', svPct(d.andel * 100, 0)]]
+        });
+    }
+    return {
+        beskrivning: 'Dokumenterade sakliga skäl per kategori (kr/månad) och eventuell återstående skillnad i grupper med skäl.',
+        x: { skala: 'linjar', titel: 'Belopp (kr/månad)', format: 'kr' },
+        y: { skala: 'band', ordning, etikettMax: 32 },
+        hojd: Math.max(160, 80 + ordning.length * 34),
+        lager
+    };
+}
+
+/** Ritar diagrammet över sakliga skäl i Handlingsplan, eller döljer kortet när inga belopp finns. */
+export function _hpRitaSkalDiagram(seed) {
+    const kort = document.getElementById('hp-skal-diagram-kort');
+    const el = document.getElementById('chart-hp-skal');
+    const not = document.getElementById('hp-skal-diagram-not');
+    if (!kort || !el) return;
+    const underlag = _hpSkalUnderlag(seed);
+    const fig = _hpSkalFigur(underlag);
+    if (!fig) {
+        kort.hidden = true;
+        rensaFigur(el);
+        if (not) not.textContent = '';
+        return;
+    }
+    kort.hidden = false;
+    const pk = underlag.perKategori;
+    if (not) {
+        not.textContent = pk.andel != null
+            ? `Sammanlagt ${svKr(pk.summa)}/mån (${svPct(pk.andel * 100, 0)} av skillnaden i de ${pk.antalGrupper} grupperna med dokumenterade skäl).`
+            : `Sammanlagt ${svKr(pk.summa)}/mån i ${pk.antalGrupper} ${pk.antalGrupper === 1 ? 'grupp' : 'grupper'} med dokumenterade skäl.`;
+    }
+    ritaFigur(el, fig);
 }
 
 /** En egen rads grupp står i ett fält i första cellen på skärmen och som text i utskriftens gruppkolumn. */
