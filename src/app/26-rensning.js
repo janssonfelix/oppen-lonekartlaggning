@@ -17,7 +17,7 @@ import { _stangBevisruta } from './27-berakningsbevis.js';
 import { uppdateraDataskyddsbesked } from './25-dataskyddsinfo.js';
 import { sattInaktivitetstid } from './28-vad-lagras-inaktivitet.js';
 import { _fyllPaketFormular, _synkaOrgTyp, lasInInbakatPaket, organisationsfilSlapp, ritaPaketinfo } from './29-organisationspaket.js';
-import { ritaFilrutor } from './32-filinlasning.js';
+import { filinlasningRensa, ritaFilrutor } from './32-filinlasning.js';
 import { _fcGlomKnappresultat } from './36-loneoversyn.js';
 import { ritaReferensKort } from './38-referensfiler.js';
 import { rapportGlomHopfallning } from './39-loneoversikt.js';
@@ -150,6 +150,7 @@ export function _rensaAllData({ inbakat = true } = {}) {
     dokumenteraSlapp();
     rapportunderlagSlapp();
     organisationsfilSlapp();
+    filinlasningRensa();
     _hpDemoNycklar.clear();
     // Dialogerna stängs: en öppen dialog får inte stå kvar på skärmen efter rensningen vid inaktivitet. De med en
     // grupps tal har egna stängningar; övriga släpper sin fokusfälla, och sidan nedan döljer dem.

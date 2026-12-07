@@ -253,6 +253,22 @@ describe('[B4.6] extremvarden', () => {
         // Utan spridning i ett intervall flaggas inget där.
         expect(extremvarden(Array.from({ length: 12 }, () => rad('man', 30000, { bas: 'C' })), 10)).toEqual([]);
     });
+    it('flaggar tydlig avvikare i ett BAS-intervall med exakt 10 personer vid standardgolvet 10 och tröskeln 3', () => {
+        const tio = Array.from({ length: 10 }, (_, i) => rad(i % 2 ? 'man' : 'kvinna', i === 9 ? 150000 : 30000 + i * 200, { bas: 'T10', radnr: i + 1 }));
+        const ut = extremvarden(tio, 10, 3);
+        expect(ut).toHaveLength(1);
+        expect(ut[0]).toMatchObject({ radnr: 10, bas: 'T10', lon: 150000 });
+        expect(ut[0].z).toBeGreaterThanOrEqual(3);
+    });
+    it('ignorerar rader med lön <= 0 utan att slå ut BAS-intervallet', () => {
+        const giltiga = Array.from({ length: 10 }, (_, i) => rad('kvinna', i === 9 ? 150000 : 30000 + i * 200, { bas: 'N0', radnr: i + 1 }));
+        const medOgiltiga = [...giltiga, rad('man', 0, { bas: 'N0', radnr: 11 }), rad('man', -500, { bas: 'N0', radnr: 12 })];
+        const ut = extremvarden(medOgiltiga, 10, 3);
+        expect(ut).toHaveLength(1);
+        expect(ut[0].radnr).toBe(10);
+        // 9 giltiga + 2 med lön <= 0 är bara 9 giltiga rader → under golvet 10, inget flaggas.
+        expect(extremvarden(medOgiltiga.slice(1), 10, 3)).toEqual([]);
+    });
 });
 
 describe('[B4.7] trattUnderlag', () => {

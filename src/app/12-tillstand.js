@@ -26,8 +26,7 @@ import { uppdateraAktivFlik } from './31-navigering.js';
 import { ritaReferensKort } from './38-referensfiler.js';
 /**
  * Löneöversynens utgångsläge: tillståndet vid start, Rensa all data och knappen Nollställ börjar härifrån.
- * @returns {{budget: {mode: string, value: number|null}, generell: {mode: string, value: number|null}, targets: any[],
- *   minGroupN: number, roundStep: number, years: number, scenarios: {A: any, B: any}, result: any, _remediation?: any}}
+ * @returns {PrognosTillstand}
  */
 export function nyPrognos() {
     return {
@@ -43,50 +42,15 @@ export function nyPrognos() {
 }
 
 /**
- * Appens tillstånd. Fälten som bär inlästa eller beräknade data är löst typade (`any`): deras form
- * beskrivs i respektive modul, och typkontrollen (tsconfig.app.json) vaktar i första hand null-hantering,
- * fältnamn på de fasta delarna och argument till src/lib.
- * @type {{
- *   data: any[], policy: any[], policyNamn: string|null, policyKortnamn: string|null, policyKalla: 'fil'|'paket'|'demo'|null,
- *   statistik: any[], statistikNamn: string|null, statistikKalla: 'fil'|'paket'|'demo'|null,
- *   paket: any, paketInbakat: null|{skapad:string, organisation:string, verktygsversion:string, verktygssha:string, text:string}, isDemo: boolean, demoStort: boolean,
- *   prioConfig: {atgardThreshold: number, akutMinN: number, bevakaThreshold: number, analyseraThreshold: number, [k: string]: any},
- *   prioWeights: {avvikelse: number, volym: number, jamstalldhet: number, [k: string]: any}, costSettings: {[k: string]: any},
- *   utkastPerBas: boolean,
- *   rapportUrval: {ordning: string[], med: string[], fast?: string}|null, rapportTabeller: any[], perBasRecept: any, forraArsbokslut: any,
- *   forklaringsmodell: null|{bas:boolean, alder:boolean, yrkesgrupp:boolean, skal:string},
- *   gapUppdelning: null|{variabler: string[]},
- *   bristAids: Set<string>, scenarios: any[], snapshot: any, profile: {[k: string]: any},
- *   filnamn: {data: string|null, policy: string|null, statistik: string|null}, kTroskel: number,
- *   paketLas: {kTroskelLagst: number|null, inaktivitetMin: number|null, smaGrupperIExport: boolean},
- *   bootstrapCI: any, powerAnalysis: any,
- *   forecast: {
- *     budget: {mode: string, value: number|null}, generell: {mode: string, value: number|null},
- *     targets: any[], minGroupN: number, roundStep: number, years: number,
- *     scenarios: {A: any, B: any}, result: any, _remediation?: any
- *   },
- *   inactivityTimeoutMin: number, kLage: 'skarm'|'export',
- *   likvardighet: {kvinnoTrosholdPct: number, kvDomDefinition: 'do'|'scb', jamforelse: 'alla'|'mansdominerade', minGapPct: number, topN: number, poangBandPct: number, result: any},
- *   lonemanad: string,
- *   arbetsvardering: {byKey: Map<string, number>, [k: string]: any}|null,
- *   columnMap: {[roll: string]: string}|null,
- *   importprofiler: Array<{id: string, namn: string, kalla: string, rubriker: {[roll: string]: string[]}, kannetecken: string[]}>,
- *   importprofil: null|{id: string, namn: string, kalla: string, mappning: {[roll: string]: string}},
- *   ansvarKolumn: {namn: string, giltiga?: any, godkand?: boolean}|null,
- *   forhandskontroll: any, forhandskontrollStopp: boolean,
- *   _dataHeaders: string[],
- *   dataAudit?: any, statistikHasP10?: boolean, statistikHasP90?: boolean, statistikHasKon?: boolean, _interntFel?: any[],
- *   _actionChecklistDone?: Set<string>, _lastStructureFile?: File|null, _lifecycleCache?: any
- *   flerKolumner: {[tabell: string]: boolean},
- *   handlingsplan: {[nyckel: string]: {sakligt: string, ansvarig: string, tidsplan: string, status: string, egen?: boolean, atgard?: string, grupp?: string, skal?: {kategori: string, belopp: number, kommentar: string}[]}},
- * }} Fälten med `?` sätts först vid inläsning (32-filinlasning.js, 29-organisationspaket.js m.fl.); Rensa all data
+ * Appens tillstånd. Formerna för de fasta delarna och inlästa data definieras i types/state.d.ts.
+ * @type {AppTillstand} Fälten med `?` sätts först vid inläsning (32-filinlasning.js, 29-organisationspaket.js m.fl.); Rensa all data
  * (26-rensning.js) tar bort dem.
  */
 export const state = nyttTillstand();
 
 /**
  * Tillståndet vid start. Samma källa för starten och för Rensa all data (26-rensning.js).
- * @returns {typeof state}
+ * @returns {AppTillstand}
  */
 export function nyttTillstand() {
     return {
@@ -169,17 +133,17 @@ export function nyttTillstand() {
 
 /**
  * Returnerar hela datasetet; det finns inget enhetsfilter (se avgränsningen i docs/utveckling/mal.md).
- * @returns {Array<{bas:string, yrke:string, lon:number, alder:number, kon:string, aid?:string, yrkeLabel?:string, ansvarsgrupp?:string, [k:string]:any}>}
+ * @returns {Lonerad[]}
  */
 export function hamtaData() {
     return state.data;
 }
 /**
- * Lista av unika BAS-intervall (sorterade alfabetiskt) i aktivt dataset.
+ * Lista av unika BAS-intervall (sorterade naturligt på svenska) i aktivt dataset.
  * @returns {string[]}
  */
 export function hamtaBasIntervall() {
-    return [...new Set(hamtaData().map(d => d.bas))].sort();
+    return [...new Set(hamtaData().map(d => d.bas))].sort((a, b) => String(a).localeCompare(String(b), 'sv', { numeric: true }));
 }
 
 /**
@@ -199,17 +163,16 @@ export function hamtaBasIntervall() {
  *
  * @param {string|null} aid - AID-kod (sifferdel), eller null när den saknas.
  * @param {string|null} bas - BAS-intervall, eller null.
- * @returns {null|{aid?:string, bas?:string, p10:number, med:number, p90:number}}
+ * @returns {PolicyRad|null}
  */
 export function policyFor(aid, bas) {
     const pol = state.policy || [];
     if (!pol.length) return null;
     const a = (aid == null || aid === '') ? null : String(aid).trim();
     const b = (bas == null || bas === '') ? null : String(bas).trim();
-    let hit = null;
-    if (a && b) { hit = pol.find(p => p.aid === a && p.bas === b); if (hit) return hit; }
-    if (a)      { hit = pol.find(p => p.aid === a && !p.bas);      if (hit) return hit; }
-    if (b)      { hit = pol.find(p => p.bas === b && !p.aid);      if (hit) return hit; }
+    if (a && b) { const hit = pol.find(p => p.aid === a && p.bas === b); if (hit) return hit; }
+    if (a)      { const hit = pol.find(p => p.aid === a && !p.bas);      if (hit) return hit; }
+    if (b)      { const hit = pol.find(p => p.bas === b && !p.aid);      if (hit) return hit; }
     return null;
 }
 
@@ -383,8 +346,17 @@ export function _kopieraMatrisTillUrklipp(rows, btn, { undantag = '' } = {}) {
     const tsv = tillTsv(_tsvMedStampel(rows, undantag));
     kopieraTextTillUrklipp(tsv, () => {
         meddelaSkarmlasare('Tabellen är kopierad.');
-        // Knappens innehåll (ikonen och texten) läggs tillbaka som det var.
-        if (btn) { const o = btn.innerHTML; btn.textContent = 'Kopierad'; setTimeout(() => { btn.innerHTML = o; }, 1500); }
+        // Knappens innehåll (ikonen och texten) läggs tillbaka som det var; upprepade klick förlänger timern utan att spara "Kopierad".
+        if (btn) {
+            if (!btn._kopieraNoder) btn._kopieraNoder = [...btn.childNodes];
+            clearTimeout(btn._kopieraTimer);
+            btn.textContent = 'Kopierad';
+            btn._kopieraTimer = setTimeout(() => {
+                btn.replaceChildren(...btn._kopieraNoder);
+                delete btn._kopieraNoder;
+                delete btn._kopieraTimer;
+            }, 1500);
+        }
     }, 'Webbläsaren tillät inte kopieringen. Använd knappen CSV i stället.');
 }
 /**

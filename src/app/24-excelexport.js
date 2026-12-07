@@ -2,6 +2,7 @@
 // Copyright 2026 Felix Jansson
 // ---- Excel-export: alla flikar och JPA-protokollet (EU 2023/970 art. 10) ----
 import { likaArbeteTabell } from '../lib/aidbas.js';
+import { neutraliseraCell } from '../lib/csv.js';
 import { htmlTillText } from '../lib/htmltext.js';
 import { jpaNivaCeller, jpaUrval } from '../lib/jpaprotokoll.js';
 import { arKvinna, arMan } from '../lib/kon.js';
@@ -74,8 +75,8 @@ function _excelSkalRader() {
     const rows = [['Sakliga skäl per grupp', 'Tabellerna visar de sakliga skäl som organisationen har angett per grupp. Beloppet är den del av gruppens medianskillnad, i kronor per månad, som skälet förklarar.'],
         ['Grupp', 'Underlag', 'Antal berörda', 'Medianskillnad (kr/mån)', 'Kategori', 'Belopp (kr/mån)', 'Andel av skillnaden (%)', 'Kommentar']];
     for (const g of grupper) for (const s of g.sammanstallning.skal)
-        rows.push([g.grupp, g.underlag, g.antal == null ? '' : g.antal, g.skillnadKr == null ? '' : g.skillnadKr, s.namn,
-            g.utanBelopp ? '' : s.belopp, g.utanBelopp ? '' : pct(s.andel), g.utanBelopp ? HP_SKAL_UTAN_BELOPP : (s.kommentar || '')]);
+        rows.push([neutraliseraCell(g.grupp), g.underlag, g.antal == null ? '' : g.antal, g.skillnadKr == null ? '' : g.skillnadKr, s.namn,
+            g.utanBelopp ? '' : s.belopp, g.utanBelopp ? '' : pct(s.andel), g.utanBelopp ? HP_SKAL_UTAN_BELOPP : neutraliseraCell(s.kommentar || '')]);
     rows.push([], ['Sammanställning per kategori'], ['Kategori', 'Belopp (kr/mån)', 'Andel av skillnaden i grupper med skäl (%)', 'Antal grupper']);
     for (const k of pk.kategorier) rows.push([k.namn, k.summa, pct(k.andel), k.antalGrupper]);
     rows.push(['Totalt', pk.summa, pct(pk.andel), pk.antalGrupper], [],
@@ -88,14 +89,15 @@ function _excelEgnaRader() {
     const recept = state.rapportTabeller || [];
     if (!recept.length) return null;
     const tal = (v, typ) => (v == null || typeof v !== 'number' || !isFinite(v) ? (v == null ? '' : v) : (typ === 'kr' || typ === 'antal' ? Math.round(v) : Math.round(v * 100) / 100));
+    const cell = (v, typ) => { const x = tal(v, typ); return typeof x === 'string' ? neutraliseraCell(x) : x; };
     const rows = [['Egna tabeller', `byggda i Tabeller och egna vyer; minsta gruppstorlek ${kTroskel()}: grupper med färre personer redovisas inte`], []];
     for (const r of recept) {
         const tabeller = receptTillTabeller(hamtaData(), r, { k: kTroskel() });
-        if (!tabeller.length) { rows.push([r.namn, receptUtanTabellSkal(hamtaData(), r, { k: kTroskel() })], []); continue; }
+        if (!tabeller.length) { rows.push([neutraliseraCell(r.namn), receptUtanTabellSkal(hamtaData(), r, { k: kTroskel() })], []); continue; }
         for (const t of tabeller) {
-            rows.push([t.rubrik, receptBeskrivning(r)]);
+            rows.push([neutraliseraCell(t.rubrik), receptBeskrivning(r)]);
             rows.push(t.kolumner.map(c => c.rubrik + (c.typ === 'kr' ? ' (kr/mån)' : c.typ === 'pct1' ? ' (%)' : '')));
-            t.rader.forEach(rad => rows.push(rad.map((v, i) => tal(v, t.kolumner[i].typ))));
+            t.rader.forEach(rad => rows.push(rad.map((v, i) => cell(v, t.kolumner[i].typ))));
             if (t.not) rows.push([t.not]);
             rows.push([]);
         }
@@ -116,7 +118,7 @@ function _excelPerBasRader() {
     for (const i of pb.intervall) {
         rows.push([`${kort} ${i.bas}`, `${i.n} ${i.n === 1 ? 'anställd' : 'anställda'}, ${kvinnorOchMan(i.nKv, i.nMa, ' och ')}, ${i.antalYrken} ${ordForAntal(i.antalYrken, T.enhet)}`]);
         rows.push(['Grupp', 'Antal', ...matt.map(m => RM_MATT[m])]);
-        i.rader.forEach(r => rows.push([r.namn, r.n == null ? '' : r.n, ...matt.map(m => tal(r[m]))]));
+        i.rader.forEach(r => rows.push([neutraliseraCell(r.namn), r.n == null ? '' : r.n, ...matt.map(m => tal(r[m]))]));
         if (i.utelamnade.length) rows.push([`Redovisas inte (färre än ${pb.k} ${personOrd(pb.k)}): ${i.utelamnade.join(', ')}`]);
         if (!i.konVisas) rows.push([`Kvinnor och män redovisas inte var för sig: ett kön har färre än ${pb.k} ${personOrd(pb.k)}`]);
         undertryckNoter.intervall(i).forEach(t => rows.push([t]));
@@ -128,7 +130,7 @@ function _excelPerBasRader() {
         const medAlder = pb.harAlder !== false;
         rows.push([`Löneskillnader inom likvärdigt arbete, per ${per}`]);
         rows.push(['BAS', 'Antal', 'Medellön alla', 'Medellön män', 'Medellön kvinnor', 'Kvinnors medellön i % av mäns', 'Andel kvinnor (%)', ...(medAlder ? ['Medelålder alla', 'Medelålder män', 'Medelålder kvinnor'] : [])]);
-        pb.konsgap.rader.forEach(r => rows.push([r.bas, r.n, tal(r.medel), tal(r.medelMa), tal(r.medelKv), pct(r.kvot), pct(r.andelKv), ...(medAlder ? [tal(r.alder), tal(r.alderMa), tal(r.alderKv)] : [])]));
+        pb.konsgap.rader.forEach(r => rows.push([neutraliseraCell(r.bas), r.n, tal(r.medel), tal(r.medelMa), tal(r.medelKv), pct(r.kvot), pct(r.andelKv), ...(medAlder ? [tal(r.alder), tal(r.alderMa), tal(r.alderKv)] : [])]));
         undertryckNoter.konsgap.forEach(t => rows.push([t]));
         rows.push([]);
     }
@@ -136,7 +138,7 @@ function _excelPerBasRader() {
     if (pb.aldersgrupper) {
         rows.push([`Löneskillnader i åldersgrupper, per ${per}`]);
         rows.push(['BAS', 'Antal', 'Medelålder', 'Medellön alla', ...pb.aldersgrupper.grupper.map(g => `Medellön ${g} år`)]);
-        pb.aldersgrupper.rader.forEach(r => rows.push([r.bas, r.n, tal(r.alder), tal(r.medel), ...r.perGrupp.map(tal)]));
+        pb.aldersgrupper.rader.forEach(r => rows.push([neutraliseraCell(r.bas), r.n, tal(r.alder), tal(r.medel), ...r.perGrupp.map(tal)]));
         undertryckNoter.aldersgrupper.forEach(t => rows.push([t]));
     }
     return rows;
@@ -156,14 +158,14 @@ function _excelDiagramBlad() {
     if (bas.length) ut.push(['Lika arbete per BAS', [
         [`Kvinnors och mäns lön per ${T.niva.en} (översiktstabellen i Lönestruktur)`], [],
         [stor(T.niva.en), 'Antal kvinnor', 'Antal män', 'Median kvinnor (kr)', 'Median män (kr)', 'Skillnad (kr)', 'Kvinnors median i % av mäns', 'Konfidensintervall 95 %, nedre', 'Konfidensintervall 95 %, övre', 'Status', _STS_DIR_KOLUMN],
-        ...bas.map(o => [o.bas, o.nKv, o.nMa, Math.round(o.medKv), Math.round(o.medMa), Math.round(o.medKv - o.medMa), r1(o.gap), o.ci ? r1(o.ci.lo) : '', o.ci ? r1(o.ci.hi) : '', _laOversiktStatus(o).serie, direktivMarkering(o.gap) ? _STS_DIR_ETIKETT : '']),
+        ...bas.map(o => [neutraliseraCell(o.bas), o.nKv, o.nMa, Math.round(o.medKv), Math.round(o.medMa), Math.round(o.medKv - o.medMa), r1(o.gap), o.ci ? r1(o.ci.lo) : '', o.ci ? r1(o.ci.hi) : '', _laOversiktStatus(o).serie, direktivMarkering(o.gap) ? _STS_DIR_ETIKETT : '']),
         [], [`Status: Värt att granska = konfidensintervallet utesluter 100 % och skillnaden är minst 3 % (verktygets storleksgräns). ${_STS_DIR_KOLUMN}: ${_STS_DIR_TIPS}`]]]);
     const tratt = _laTrattUnderlag(d);
     if (tratt) ut.push(['Slumpens gränser', [
         [`${stor(T.enhet.bfl)} mot slumpens gränser (trattdiagrammet på Lika arbete)`],
         [`En rad per ${T.enhet.en} och ${T.niva.en} där både kvinnor och män är minst ${k}. Gränserna är de 95-procentiga för gruppens storlek.`], [],
         [stor(T.enhet.en), stor(T.niva.en), 'Antal kvinnor', 'Antal män', 'Kvinnors median i % av mäns', 'Gräns, nedre', 'Gräns, övre', 'Mot gränserna'],
-        ...tratt.punkter.map(p => [p.yrke, p.bas, p.nKv, p.nMa, r1(p.kvot), r1(p.gransLag), r1(p.gransHog), p.utanfor ? 'Utanför gränserna' : 'Inom gränserna']),
+        ...tratt.punkter.map(p => [neutraliseraCell(p.yrke), neutraliseraCell(p.bas), p.nKv, p.nMa, r1(p.kvot), r1(p.gransLag), r1(p.gransHog), p.utanfor ? 'Utanför gränserna' : 'Inom gränserna']),
         [], ['Bladet visar gränserna, inte statusen: statusen per grupp står i bladen EU-lönekartläggning och Lika arbete AID x BAS och väger samman gränserna med storleken, minst 3 %.']]]);
     const alder = alderGapRader(d.filter(arKvinna), d.filter(arMan), k);
     if (alder.visade.length) ut.push(['Löneskillnad per ålder', [
@@ -384,8 +386,8 @@ function _exportJPAProtokollExport() {
         ['', ''],
         ['Genererad', localDate + ' ' + now.toLocaleTimeString('sv-SE')],
         ['Verktyg', verktygMedVersion()],
-        ['Aktiv profil', state.profile.name],
-        ['Jämförelseinstitution', profileLabel],
+        ['Aktiv profil', neutraliseraCell(state.profile.name)],
+        ['Jämförelseinstitution', neutraliseraCell(profileLabel)],
         ['', ''],
         ['— OMFATTNING —', ''],
         ['Totalt antal personer i underlaget', d.length],
@@ -449,7 +451,7 @@ function _exportJPAProtokollExport() {
     } else {
         jpaYrken.forEach((j, idx) => {
             yrkenRows.push([
-                idx + 1, j.yrke, j.bas ?? '', j.tot, j.nKv, j.nMa,
+                idx + 1, neutraliseraCell(j.yrke), neutraliseraCell(j.bas ?? ''), j.tot, j.nKv, j.nMa,
                 j.medKv, j.medMa, j.diffKr, typeof j.gapPct === 'number' ? +(100 + j.gapPct).toFixed(1) : j.gapPct, j.direktiv ? _STS_DIR_ETIKETT : '',
                 ...j.medel,
                 '', '', '', '', '', ''  // protokoll-celler tomma
@@ -497,7 +499,7 @@ function _exportJPAProtokollExport() {
     } else {
         jpaBas.forEach((b, idx) => {
             basRows.push([
-                idx + 1, b.bas, b.n, b.kvN, b.maN,
+                idx + 1, neutraliseraCell(b.bas), b.n, b.kvN, b.maN,
                 +b.gapPct.toFixed(2), +b.ciLow.toFixed(2), +b.ciHigh.toFixed(2),
                 b.pValue < 0.001 ? '< 0,001' : +b.pValue.toFixed(4),
                 b.q < 0.001 ? '< 0,001' : +b.q.toFixed(4),
@@ -545,8 +547,8 @@ function _exportJPAProtokollExport() {
         const lvRows = [lvHeader];
         lvRedovisning.par.forEach((p, i) => lvRows.push([
             i + 1,
-            p.kvAid, p.kvLabel, p.kvBas, p.kvN, +p.kvKvinnoPct.toFixed(1), Math.round(p.kvMedian),
-            p.maAid, p.maLabel, +p.maKvAndel.toFixed(1), konsklassOrd(p.maKlass), p.maN != null ? p.maN : '—', lvKallNamn(p), Math.round(p.maMedian),
+            neutraliseraCell(p.kvAid), neutraliseraCell(p.kvLabel), neutraliseraCell(p.kvBas), p.kvN, +p.kvKvinnoPct.toFixed(1), Math.round(p.kvMedian),
+            neutraliseraCell(p.maAid), neutraliseraCell(p.maLabel), +p.maKvAndel.toFixed(1), konsklassOrd(p.maKlass), p.maN != null ? p.maN : '—', lvKallNamn(p), Math.round(p.maMedian),
             Math.round(p.gapKr), +p.gapPct.toFixed(2),
             p.gapCI ? Math.round(p.gapCI.lo) : '—',
             p.gapCI ? Math.round(p.gapCI.hi) : '—',

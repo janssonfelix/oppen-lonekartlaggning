@@ -186,8 +186,10 @@ describe('[B3.7] gapUppdelning', () => {
         const u = gapUppdelning(r, { k: K });
         expect(u.topp.C[0].namn).toBe('Undersköterska, BAS A');
     });
-    it('null när ett kön har färre än k', () => {
+    it('null när ett kön har färre än k, och även när k är 0 eller utelämnat utan båda könen', () => {
         expect(gapUppdelning([...flera(20, 'kvinna', 30000, 'A', 'A1'), ...flera(9, 'man', 30000, 'A', 'A1')], { k: K })).toBeNull();
+        expect(gapUppdelning(flera(5, 'kvinna', 30000, 'A', 'A1'), { k: 0 })).toBeNull();
+        expect(gapUppdelning(flera(5, 'man', 30000, 'A', 'A1'))).toBeNull();
     });
     it('räknar bara lön > 0 och kön kvinna/man', () => {
         const bas = [...flera(20, 'kvinna', 30000, 'A', 'A1'), ...flera(20, 'man', 31000, 'A', 'A1')];

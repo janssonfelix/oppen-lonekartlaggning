@@ -112,7 +112,7 @@ const AIDBAS_KOL = {
            [_STS_DIR_KOLUMN, 'text', r => (r.kvot != null && direktivMarkering(r.kvot) ? _STS_DIR_ETIKETT : ''), 'direktiv']],
     likvardigt: [[_AIDBAS_NIVA, 'text', r => r.bas], [_AIDBAS_KOD, 'text', r => r.aid], [_AIDBAS_NAMN, 'text', r => r.yrke], ['Antal', 'antal', r => r.n],
                  ['Andel kvinnor (%)', 'pct', r => r.andelKv], ['Andel kvinnor nationellt (%)', 'pct', r => r.andelKvNat, 'nationellt'], ['Klassning', 'text', r => r.klass],
-                 ['Brukar anses kvinnodominerad', 'text', r => r.brukar, 'brukar'], ['Medianlön', 'kr', r => r.median], ['Lönespridning', 'kvot', r => r.spridning, 'spridning']],
+                 ['Brukar anses kvinnodominerad', 'text', r => r.brukar, 'brukar'], ['Medianlön', 'kr', r => r.median], ['Lönespridning ((P90 − P10) / median)', 'kvot', r => r.spridning, 'spridning']],
     sammanfattning: [[_AIDBAS_NIVA, 'text', s => s.bas], ['Kvinnodominerade grupper', 'antal', s => s.antalKvDom], ['Högsta medianlön kvinnodominerad', 'kr', s => s.kvDom.hogst], ['Lägsta medianlön kvinnodominerad', 'kr', s => s.kvDom.lagst],
                      ['Övriga grupper', 'antal', s => s.antalOvriga], ['Högsta medianlön övriga', 'kr', s => s.ovriga.hogst], ['Lägsta medianlön övriga', 'kr', s => s.ovriga.lagst],
                      ['Skillnad (kr)', 'kr', s => s.skillnadKr], ['Skillnad (%)', 'pct', s => s.skillnadPct]],

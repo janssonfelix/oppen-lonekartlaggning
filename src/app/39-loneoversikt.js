@@ -92,7 +92,7 @@ export function ritaLoneoversikt() {
             ['Median', 'P50, mittersta värdet av sorterad lönelista'],
             ['P10', 'Värdet där 10% av gruppen tjänar mindre'],
             ['P90', 'Värdet där 90% av gruppen tjänar mindre'],
-            ['Lönespridning', '<code>P90 / P10</code> (1,0 = ingen spridning, över 1,5 = bred spridning)'],
+            ['Lönespridning (P90/P10)', '<code>P90 / P10</code> (1,0 = ingen spridning, över 1,5 = bred spridning)'],
             ['Skillnad mot jämförelsestatistiken', '<code>(organisationens median / jämförelsens median) − 1</code> uttryckt i %']
         ],
         notes: [

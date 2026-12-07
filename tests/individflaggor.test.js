@@ -69,6 +69,21 @@ describe('[B5.6] flaggaIndivider', () => {
         expect(u.provade).toEqual({ kv: 10, ma: 0 });
         expect(u.ejProvade).toBe(0);
     });
+    it('hoppar över rader utan yrke/AID eller utan BAS så de inte klumpas ihop', () => {
+        const r = [
+            ...flera(10, 'kvinna', 30000, 40, '', 'B').map(x => ({ ...x, yrke: '' })),
+            ...flera(10, 'man', 30000, 40, '5301', ''),
+            ...flera(10, 'kvinna', 30000, 40, '5301', 'B'),
+        ];
+        const u = flaggaIndivider(r, {});
+        expect(u.provade).toEqual({ kv: 10, ma: 0 });
+        expect(u.ejProvade).toBe(0);
+    });
+    it('extrema åldrar ger inget numeriskt spill i förväntad lön', () => {
+        const r = [...flera(9, 'kvinna', 30000, 40), p('man', 35000, 45), p('man', 20000, 1e9)];
+        const u = flaggaIndivider(r, {});
+        expect(u.flaggade.every(x => Number.isFinite(x.forvantad) && x.forvantad > 0)).toBe(true);
+    });
     it('alla utom en har samma ålder: ingen division med noll', () => {
         const r = [...flera(10, 'kvinna', 30000, 40), p('man', 20000, 55)];
         const f = flaggaIndivider(r, {}).flaggade;

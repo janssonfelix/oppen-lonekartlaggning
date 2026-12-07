@@ -535,7 +535,7 @@ describe('organisationspaket: escapning, byten mellan paket och demot', () => {
     });
     it('ett paket som inte skulle gå att läsa in sparas inte', () => {
         const w = createAppWindow();
-        w.__state.statistik = [{ aid: '5321012345', aidFull: '5321012345 X', bas: 'A', median: 30000, p10: 0, p90: 0, nKv: null, nMa: null, andelKv: null }];
+        w.__state.statistik = [{ aid: '8501012345', aidFull: '8501012345 X', bas: 'A', median: 30000, p10: 0, p90: 0, nKv: null, nMa: null, andelKv: null }];
         const d = w.document;
         d.getElementById('paket-org').value = 'Org';
         d.getElementById('paket-org').dispatchEvent(new w.Event('input', { bubbles: true }));

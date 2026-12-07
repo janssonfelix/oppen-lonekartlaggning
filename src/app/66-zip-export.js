@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Felix Jansson
-import { doljLaddning, laddaNer, rapporteraFel, visaLaddning } from './03-hjalpfunktioner.js';
+import { demoFilnamn, doljLaddning, laddaNer, rapporteraFel, visaLaddning } from './03-hjalpfunktioner.js';
 import { _rfBehallare } from './10-diagramritare.js';
 import { diagramRitat, diagramTillBild } from './11-diagramexport.js';
 import { hamtaData, state } from './12-tillstand.js';
@@ -42,7 +42,7 @@ async function _exportZipExport() {
     try {
         // Excel-filen först: den byggs utan väntan, före Word-utkastets bilder.
         // Ett fel i en del stoppar inte de andra: det rapporteras, och filen får det som gick att bygga.
-        try { zip.file('lonekartlaggning_komplett.xlsx', XLSX.write(_excelAlltBok(), { bookType: 'xlsx', type: 'array' })); }
+        try { zip.file(demoFilnamn('lonekartlaggning_komplett.xlsx'), XLSX.write(_excelAlltBok(), { bookType: 'xlsx', type: 'array' })); }
         catch (e) { rapporteraFel('ZIP: Excel-filen', e); }
         try { const word = await byggWordUtkast(); zip.file(word.namn, word.blob); }
         catch (e) { rapporteraFel('ZIP: Word-utkastet', e); }
@@ -59,7 +59,7 @@ async function _exportZipExport() {
             try { ritaFlik('arbetet'); } catch (e) { rapporteraFel('ZIP: arbetet', e); }
         }
         for (const el of zipDiagram()) {
-            try { const b64 = (await diagramTillBild(el, { bredd: 1920, hojd: 1080 })).split(',')[1]; zip.file(`diagram/${el.id}.png`, b64, { base64: true }); } catch (e) { rapporteraFel(`ZIP: diagrammet ${el.id}`, e); }
+            try { const b64 = (await diagramTillBild(el, { bredd: 1920, hojd: 1080 })).split(',')[1]; zip.file(`diagram/${demoFilnamn(el.id + '.png')}`, b64, { base64: true }); } catch (e) { rapporteraFel(`ZIP: diagrammet ${el.id}`, e); }
         }
         const blob = await zip.generateAsync({ type: 'blob' });
         laddaNer(blob, 'lonekartlaggning_export.zip');

@@ -9,6 +9,7 @@
 // + par i likvärdigt arbete. Returnerar enbart de förifyllda dataraderna (utan tomrader) så att
 // både Excel-exporten och skärm-mallen (ritaHandlingsplan) använder samma logik.
 // Varifrån en förifylld rad kommer, som kolumnen Underlag och exporterna säger det.
+import { neutraliseraCell } from '../lib/csv.js';
 import { periodkostnad, periodOrd } from '../lib/kostnad.js';
 import { parMinstaGrupp } from '../lib/ktroskel.js';
 import { liknarPersonuppgift } from '../lib/organisationspaket.js';
@@ -433,7 +434,12 @@ function _exportHandlingsplanExport() {
     // av gruppens medianskillnad de förklarar.
     const rows = seed.rows.map((r, i) => {
         const sum = skalForRad(_hpVarden(seed.nycklar[i]).skal || [], { egen: _hpArEgen(seed.nycklar[i]), nMin: seed.minsta[i], skillnadKr: seed.skillnader[i] }, kInstalld()).sammanstallning;
-        return [r[0], r[1], r[8] != null ? r[8] : '', ...r.slice(2, 5), _hpKostnadAvser(r[2]), ...r.slice(5, 8), _hpSkalText(sum.skal), sum.antal && sum.forklaradAndel != null ? Math.round(sum.forklaradAndel * 1000) / 10 : ''];
+        return [
+            neutraliseraCell(r[0]), neutraliseraCell(r[1]), r[8] != null ? r[8] : '',
+            r[2], neutraliseraCell(r[3]), r[4], _hpKostnadAvser(r[2]),
+            neutraliseraCell(r[5]), neutraliseraCell(r[6]), neutraliseraCell(r[7]),
+            neutraliseraCell(_hpSkalText(sum.skal)), sum.antal && sum.forklaradAndel != null ? Math.round(sum.forklaradAndel * 1000) / 10 : ''
+        ];
     });
     for (let i = 0; i < 5; i++) rows.push(header.map(() => ''));   // tomma rader för manuella tillägg
 

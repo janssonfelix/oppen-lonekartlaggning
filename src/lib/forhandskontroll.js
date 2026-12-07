@@ -123,20 +123,23 @@ function _fkCell(roll, rad) {
     }
     // Tal: lön, ålder och poäng.
     const n = typeof tolkat === 'number' && isFinite(tolkat) ? tolkat : null;
-    const lika = n != null && ra === String(n);
+    const norm = s => s.replace(/[\s\u00a0\u202f]+/g, ' ').trim();
+    const talText = n != null ? _fkTal(n) : '';
+    const alderText = n != null ? `${talText} år` : '';
+    const lika = visad => n != null && (ra === String(n) || norm(ra) === norm(visad));
     if (roll === 'lon') {
         const fel = status === 'invalid' ? 'kan inte läsas som tal: raden faller bort'
             : tom ? 'saknas: raden faller bort' : n == null || n <= 0 ? 'noll eller negativ: raden faller bort' : null;
-        return { 'rå': ra, tolkat: n, fel, text: status === 'invalid' ? ra : visa(_fkTal(n), lika) };
+        return { 'rå': ra, tolkat: n, fel, text: status === 'invalid' ? ra : visa(talText, lika(talText)) };
     }
     if (roll === 'alder') {
-        if (status === 'birthyear') return { 'rå': ra, tolkat: n, fel: null, text: `${ra} tolkat som ${_fkTal(n)} år` };
+        if (status === 'birthyear') return { 'rå': ra, tolkat: n, fel: null, text: `${ra} tolkat som ${alderText}` };
         const fel = status === 'invalid' ? 'kan inte läsas som tal' : tom ? 'saknas'
             : n != null && (n < FK_ALDER_MIN || n > FK_ALDER_MAX) ? `utanför ${FK_ALDER_MIN}–${FK_ALDER_MAX} år` : null;
-        return { 'rå': ra, tolkat: n, fel, text: status === 'invalid' ? ra : visa(`${_fkTal(n)} år`, lika) };
+        return { 'rå': ra, tolkat: n, fel, text: status === 'invalid' ? ra : visa(alderText, lika(alderText)) };
     }
     const fel = status === 'invalid' ? 'kan inte läsas som tal' : null;
-    return { 'rå': ra, tolkat: n, fel, text: status === 'invalid' ? ra : visa(_fkTal(n), lika) };
+    return { 'rå': ra, tolkat: n, fel, text: status === 'invalid' ? ra : visa(talText, lika(talText)) };
 }
 
 /**

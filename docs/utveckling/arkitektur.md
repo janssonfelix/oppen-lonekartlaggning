@@ -121,7 +121,7 @@ importerna: varje modul står i tabellen med just de moduler den importerar.
 |  | `vymodell-lonepolitik` | `figur`, `kon`, `ktroskel`, `lonepolitik`, `stat` |
 
 Tröskeln för små grupper bor i appen (`src/app/06-k-troskel.js`), och modulerna tar emot den som en parameter. Reglerna
-för vad som får redovisas vid k (könen, § 3:10-paren, regressionens steg och BAS-effekter, punkterna per person,
+för vad som får redovisas vid k (könen, likvärdighetsparen, regressionens steg och BAS-effekter, punkterna per person,
 stämpeln och noterna) står i `ktroskel`; adaptrarna i `06-k-troskel.js` behåller appens namn och skickar tröskeln.
 Övriga moduler:
 `prioritera` (`kTroskel`), `motiveringsgrunder` (`kInstalld`, `kTroskel`), `huvudregression` (`kInstalld`, `golv`), `gapPerBas` och `stegvisGap` (`golv`), `flaggaIndivider` (`minGrupp`), `avvikelsePerKonOchBas` (`k`, `minGrupp`), `konskvotPerGrupp` (`k`), `lonepolitikModell` och `maskeringsniva` (`k`) och `loneoversyn` (den gällande tröskeln). Lägena och

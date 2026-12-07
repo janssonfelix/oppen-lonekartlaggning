@@ -38,9 +38,10 @@ describe('säkerhet: CSP för stilar i bygget', () => {
     const html = läs('dist/oppen-lonekartlaggning.html');
     const direktiv = delaCsp(cspIHtml(html));
     it('style-elementen kräver kontrollsumma; bara stilattribut får vara inline', () => {
+        expect(direktiv['style-src']).not.toContain("'unsafe-inline'");
         expect(direktiv['style-src-elem']).toBeDefined();
         expect(direktiv['style-src-elem']).not.toContain("'unsafe-inline'");
-        expect(direktiv['style-src-attr']).toEqual(["'none'"]);   // inga style-attribut i markeringen (ADR-30, ADR-43); utan direktivet gäller style-src 'unsafe-inline'
+        expect(direktiv['style-src-attr']).toEqual(["'none'"]);   // inga style-attribut i markeringen (ADR-30, ADR-43)
     });
     it('varje <style>-block i bygget har sin kontrollsumma i CSP:n — och en tom stilmall har ingen', () => {
         // Bara riktiga element: text inuti skripten (mallsträngar) räknas inte.
@@ -361,6 +362,10 @@ describe('[S2] lagringsspärren', () => {
             expect(w.eval(`${lager}.getItem('x')`), lager).toBeNull();
             expect(() => w.eval(`${lager}.removeItem('x'); ${lager}.clear();`), lager).not.toThrow();
         }
+    });
+    it('BroadcastChannel kastar också', () => {
+        const w = createAppWindow();
+        expect(() => w.eval(`new BroadcastChannel('test')`)).toThrow(/Persistent storage forbidden \(BroadcastChannel\)/);
     });
 });
 

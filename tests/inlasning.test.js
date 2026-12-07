@@ -83,6 +83,9 @@ describe('[B9.1] inlasning: tal (tolkaTal, tolkaTalStrikt)', () => {
         ['32 500 SEK', 32500, 'ok'],
         ['3,25 %', 3.25, 'ok'],
         [' 42 ', 42, 'ok'],
+        ['-kr 32 500', -32500, 'ok'],
+        ['-SEK 32 500', -32500, 'ok'],
+        ['\u2212kr 1\u00a0250,50', -1250.5, 'ok'],
     ])('%o → %o, status %o', (raw, value, status) => {
         expect(tolkaTal(raw)).toBe(value);
         expect(tolkaTalStrikt(raw)).toEqual({ status, value, raw });
@@ -91,6 +94,16 @@ describe('[B9.1] inlasning: tal (tolkaTal, tolkaTalStrikt)', () => {
         expect(tolkaTalStrikt(1e-7)).toEqual({ status: 'ok', value: 1e-7, raw: '1e-7' });
         expect(tolkaTal(32500.5)).toBe(32500.5);
         expect(tolkaTalStrikt(NaN).status).toBe('invalid');
+    });
+    it('tusentalTreSiffror: false tolkar ensam tregrupp efter komma eller punkt som decimaler', () => {
+        for (const [raw, forvantat] of [
+            ['1,000', 1], ['0,500', 0.5], ['12,500', 12.5], ['1.000', 1], ['12.500', 12.5],
+            ['1,234,567', 1234567], ['1.234.567', 1234567], ['1,234.56', 1234.56],
+        ]) {
+            expect(tolkaTalStrikt(raw, { tusentalTreSiffror: false })).toEqual({ status: 'ok', value: forvantat, raw });
+        }
+        expect(tolkaTalStrikt('32,500')).toEqual({ status: 'ok', value: 32500, raw: '32,500' });
+        expect(tolkaTalStrikt('32.500')).toEqual({ status: 'ok', value: 32500, raw: '32.500' });
     });
 });
 
@@ -133,6 +146,9 @@ describe('[B9.2] [B9.3] inlasning: kön, BAS och AID', () => {
         expect(_normaliseraPolicyAid('3D-designer')).toBe('3D-designer');
         expect(_normaliseraPolicyAid(' <Ledning> ')).toBe('Ledning');
         expect(_normaliseraPolicyAid('')).toBe('');
+        expect(_normaliseraPolicyAid(0)).toBe('0');
+        expect(_normaliseraBas(0)).toBe('0');
+        expect(_normaliseraKon(0)).toBe('');
     });
 });
 
@@ -177,7 +193,7 @@ describe('[B9.5] inlasning: yrke (_stadaYrkesfalt)', () => {
         ['101010 Sjuksköterska', '101010 Sjuksköterska'],
         ['101010 IT-tekniker', '101010 IT-tekniker'],
         ['101010 Ledning, övergripande', '101010 Ledning, övergripande'],
-        ['', ''], [null, ''], [undefined, ''], ['   ', ''],
+        ['', ''], [null, ''], [undefined, ''], ['   ', ''], [0, '0'],
     ])('%o → %o', (raw, forvantat) => {
         expect(_stadaYrkesfalt(raw)).toBe(forvantat);
     });
@@ -311,9 +327,9 @@ describe('[B9.4] inlasning: en lönerad (tolkaLonerad)', () => {
         ['1980', 2026, 46, 'birthyear'],
         ['1980', 2027, 47, 'birthyear'],
         ['1900', 2026, 126, 'birthyear'],   // nedre gränsen ingår
-        ['1899', 2026, 1899, 'ok'],         // under 1900: inget födelseår
+        ['1899', 2026, 0, 'invalid'],       // under 1900 och > 200: ogiltig ålder
         ['2011', 2026, 15, 'birthyear'],    // referensår − 15: övre gränsen ingår
-        ['2012', 2026, 2012, 'ok'],         // referensår − 14: inget födelseår
+        ['2012', 2026, 0, 'invalid'],       // referensår − 14 och > 200: ogiltig ålder
         ['2012', 2027, 15, 'birthyear'],    // samma värde, ett år senare
         ['45', 2026, 45, 'ok'],
         ['', 2026, 0, 'empty'],
@@ -500,6 +516,10 @@ describe('_hittaCsvRubrik (rubrikrad + preamble-tolerans)', () => {
         expect(h.line).toBe(1);
         expect(h.delim).toBe(',');
     });
+    it('citerade rubriker med inbäddat kommatecken delas i rätt kolumner', () => {
+        const h = _hittaCsvRubrik('"BAS","Lön, månad","Kön"\n"A","30000","Kvinna"', GROUPS);
+        expect(h).toEqual({ line: 0, delim: ',', hits: 3 });
+    });
     it('utan träffar: rad 0 och avgränsaren ur första raden', () => {
         const h = _hittaCsvRubrik('X;Y;Z\n1;2;3', GROUPS);
         expect(h.line).toBe(0);
@@ -558,6 +578,8 @@ describe('jämförelsestatistikens fil (tolkaStatistikfil)', () => {
         expect(procent.rader.map(r => r.andelKv)).toEqual([1, 0.5, 85]);
         const decimal = fil(['AID', 'BAS', 'Median', 'Andel kvinnor'], ['503012', 'E', '38000', '0,01'], ['207011', 'D', '33000', '0,85'], ['207012', 'D', '33000', '1']);
         expect(decimal.rader.map(r => r.andelKv)).toEqual([1, 85, 100]);
+        const treDecimaler = fil(['AID', 'BAS', 'Median', 'Andel kvinnor'], ['503012', 'E', '38000', '0,500'], ['207011', 'D', '33000', '1,000']);
+        expect(treDecimaler.rader.map(r => r.andelKv)).toEqual([50, 100]);
     });
     it('P10, P90 och könsfördelningen finns när någon rad har dem, inte när bara kolumnen finns', () => {
         const t = fil(['AID', 'BAS', 'Median', 'P10', 'P90', 'Andel kvinnor'], ['207011', 'D', '33000', '', '', '']);
@@ -681,10 +703,25 @@ describe('_normaliseraBas + minimeraLonerad', () => {
     it('valfri Poäng-kolumn i strukturdatan läses som arbetsvärderingspoäng', () => {
         const med = minimera({ 'BAS': 'A', 'Månadslön': '30000', 'Ålder': '45', 'Kön': 'Kvinna', 'AID': '5301', 'Poäng': '342,5' });
         expect(med.poang).toBe(342.5);
+        const treDec = minimera({ 'BAS': 'A', 'Månadslön': '30000', 'Ålder': '45', 'Kön': 'Kvinna', 'AID': '5301', 'Poäng': '1,250' });
+        expect(treDec.poang).toBe(1.25);
         const utan = minimera({ 'BAS': 'A', 'Månadslön': '30000', 'Ålder': '45', 'Kön': 'Man', 'AID': '5301' });
         expect(utan.poang).toBeNull();
         const arbv = minimera({ 'BAS': 'A', 'Månadslön': '30000', 'Ålder': '45', 'Kön': 'Man', 'AID': '5301', 'Arbetsvärdering': '410' });
         expect(arbv.poang).toBe(410);
+    });
+    it('ISO-födelsedatum i ålderskolumnen räknas om som birthyear och orimligt höga tal avvisas', () => {
+        const iso = minimera({ 'BAS': 'A', 'Månadslön': '30000', 'Ålder': '1985-03-14', 'Kön': 'Kvinna', 'AID': '5301' });
+        expect(iso.alder).toBe(41);
+        expect(iso._alderStatus).toBe('birthyear');
+        const forUng = minimera({ 'BAS': 'A', 'Månadslön': '30000', 'Ålder': '2020-05-01', 'Kön': 'Kvinna', 'AID': '5301' });
+        expect(forUng.alder).toBe(0);
+        expect(forUng._alderStatus).toBe('invalid');
+        const serienr = minimera({ 'BAS': 'A', 'Månadslön': '30000', 'Ålder': '31120', 'Kön': 'Man', 'AID': '5301' });
+        expect(serienr.alder).toBe(0);
+        expect(serienr._alderStatus).toBe('invalid');
+        expect(minimera({ 'BAS': 'A', 'Månadslön': '30000', 'Ålder': '14', 'Kön': 'Man', 'AID': '5301' })).toMatchObject({ alder: 14, _alderStatus: 'ok' });
+        expect(minimera({ 'BAS': 'A', 'Månadslön': '30000', 'Ålder': '80', 'Kön': 'Man', 'AID': '5301' })).toMatchObject({ alder: 80, _alderStatus: 'ok' });
     });
 });
 

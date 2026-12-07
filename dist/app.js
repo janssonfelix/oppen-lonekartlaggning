@@ -39,6 +39,16 @@
         configurable: true
       });
     }
+    try {
+      Object.defineProperty(window, "BroadcastChannel", {
+        value: function BroadcastChannel() {
+          throw new Error("Persistent storage forbidden (BroadcastChannel). Se dataskydd.md, avsnitt 2.");
+        },
+        writable: true,
+        configurable: true
+      });
+    } catch (_e) {
+    }
   } catch (e) {
     console.warn("Storage tripwire kunde inte installeras:", e.message);
   }
@@ -366,7 +376,7 @@ function pVardeTvasidigt(t, n, k) {
   const df = n - k;
   if (!isFinite(t) || !(df > 0)) return NaN;
   const absT = Math.abs(t);
-  return 2 * (1 - tFordelningCdf(absT, df));
+  return 2 * tFordelningCdf(-absT, df);
 }
 function matrisprodukt(A2, B) {
   const m = A2.length, n = B[0].length, p = B.length;
@@ -403,6 +413,7 @@ function invertera(A2) {
   return M.map((r) => r.slice(n));
 }
 function anpassaOLS(X, y, hTillagg = null) {
+  if (!X || !X.length || !X[0]?.length) return null;
   const n = X.length, k = X[0].length;
   if (n < k + 2) return null;
   const nz = X.map((row) => {
@@ -1171,6 +1182,177 @@ function exportSkal(markering) {
   if (markering == null) return null;
   return Object.prototype.hasOwnProperty.call(EXPORT_SKAL, markering) ? EXPORT_SKAL[markering] : "är märkt utan export";
 }
+
+// src/lib/importprofiler.js
+var IMPORTPROFIL_FORMAT = "lonekartlaggning-importprofiler";
+var IMPORTPROFIL_VERSION = 1;
+var IMPORTPROFIL_ROLLER = ["bas", "yrke", "lon", "alder", "kon", "poang", "ansvar"];
+var OBLIGATORISKA_ROLLER = ["bas", "yrke", "lon", "kon"];
+var KANNETECKEN_ROLLER = ["bas", "yrke", "lon", "alder", "kon"];
+var IMPORTPROFIL_KALLOR = ["organisationspaket", "konfiguration", "inbyggd"];
+var MAX_PROFILER = 50;
+var MAX_RUBRIKER_PER_ROLL = 20;
+var MAX_TEXT = 80;
+var PNR = /\b(?:19|20)?\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]|6[1-9]|[78]\d|9[01])[-+]?\d{4}\b/;
+var BORT = /[\u0000-\u001f\u007f<>"'&]/g;
+function normaliseraRubrik(s) {
+  return String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+function _text(v) {
+  if (typeof v !== "string") return null;
+  const t = v.replace(BORT, "").trim();
+  if (!t || t.length > MAX_TEXT) return null;
+  if (PNR.test(t)) return null;
+  return t;
+}
+function _rubrik(v) {
+  const t = _text(v);
+  return t && normaliseraRubrik(t) ? t : null;
+}
+function _rubrikLista(v, max) {
+  if (!Array.isArray(v) || !v.length || v.length > max) return null;
+  const ut = [], sedda = /* @__PURE__ */ new Set();
+  for (const x of v) {
+    const r = _rubrik(x);
+    if (!r) return null;
+    const n = normaliseraRubrik(r);
+    if (!sedda.has(n)) {
+      sedda.add(n);
+      ut.push(r);
+    }
+  }
+  return ut;
+}
+function _hash(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+function _id(namn, kannetecken) {
+  const slug = namn.toLowerCase().replace(/[åä]/g, "a").replace(/ö/g, "o").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return `${slug || "profil"}-${_hash(namn + "|" + kannetecken.map(normaliseraRubrik).join("|"))}`;
+}
+function valideraImportprofil(o, { kalla } = {}) {
+  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+  const namn = _text(o.namn);
+  if (!namn) return null;
+  if (!o.rubriker || typeof o.rubriker !== "object" || Array.isArray(o.rubriker)) return null;
+  const rubriker = {};
+  for (const roll of IMPORTPROFIL_ROLLER) {
+    if (o.rubriker[roll] == null) continue;
+    const lista = _rubrikLista(o.rubriker[roll], MAX_RUBRIKER_PER_ROLL);
+    if (!lista) return null;
+    rubriker[roll] = lista;
+  }
+  if (!Object.keys(rubriker).length) return null;
+  let kannetecken;
+  if (o.kannetecken == null) {
+    kannetecken = KANNETECKEN_ROLLER.filter((r) => rubriker[r]).map((r) => rubriker[r][0]);
+    if (!kannetecken.length) return null;
+  } else {
+    kannetecken = _rubrikLista(o.kannetecken, MAX_RUBRIKER_PER_ROLL);
+    if (!kannetecken) return null;
+  }
+  const k = IMPORTPROFIL_KALLOR.includes(
+    /** @type {string} */
+    kalla
+  ) ? (
+    /** @type {string} */
+    kalla
+  ) : o.kalla === "organisationspaket" ? "organisationspaket" : "konfiguration";
+  return { id: _id(namn, kannetecken), namn, kalla: k, rubriker, kannetecken };
+}
+function valideraImportprofiler(lista, val = {}) {
+  if (!Array.isArray(lista)) return { profiler: [], bort: 0, fel: "Importprofilerna är inte en lista." };
+  if (lista.length > MAX_PROFILER) return { profiler: [], bort: lista.length, fel: `Fler än ${MAX_PROFILER} importprofiler; ingen av dem läses in.` };
+  const profiler = [], ids = /* @__PURE__ */ new Set();
+  let bort = 0;
+  for (const o of lista) {
+    const p = valideraImportprofil(o, val);
+    if (!p || ids.has(p.id)) {
+      bort++;
+      continue;
+    }
+    ids.add(p.id);
+    profiler.push(p);
+  }
+  return { profiler, bort, fel: null };
+}
+function matchaImportprofil(rubriker, profiler) {
+  const fil = /* @__PURE__ */ new Map();
+  for (const r of rubriker || []) {
+    const n = normaliseraRubrik(r);
+    if (n && !fil.has(n)) fil.set(n, String(r));
+  }
+  const ordning = (p) => {
+    const i = IMPORTPROFIL_KALLOR.indexOf(p.kalla);
+    return i < 0 ? IMPORTPROFIL_KALLOR.length : i;
+  };
+  const sorterade = (profiler || []).map((p, i) => ({ p, i })).sort((a, b) => ordning(a.p) - ordning(b.p) || a.i - b.i);
+  for (const { p } of sorterade) {
+    if (!p || !Array.isArray(p.kannetecken) || !p.kannetecken.length) continue;
+    if (!p.kannetecken.every((k) => fil.has(normaliseraRubrik(k)))) continue;
+    const mappning = {};
+    for (const roll of IMPORTPROFIL_ROLLER) {
+      const hit = (p.rubriker[roll] || []).map(normaliseraRubrik).find((n) => fil.has(n));
+      if (hit) mappning[roll] = /** @type {string} */
+      fil.get(hit);
+    }
+    return { profil: p, mappning };
+  }
+  return null;
+}
+function profilFranMappning({ namn, kalla, mappning, rubriker }) {
+  const iFilen = new Set((rubriker || []).map(String));
+  const r = {};
+  for (const roll of IMPORTPROFIL_ROLLER) {
+    const rubrik = mappning && mappning[roll];
+    if (rubrik && iFilen.has(rubrik)) r[roll] = [rubrik];
+  }
+  if (!OBLIGATORISKA_ROLLER.every((roll) => r[roll])) return null;
+  return valideraImportprofil({ namn, rubriker: r }, { kalla });
+}
+function importprofilerTillJson(profiler) {
+  return JSON.stringify({
+    format: IMPORTPROFIL_FORMAT,
+    version: IMPORTPROFIL_VERSION,
+    profiler: (profiler || []).map((p) => ({ id: p.id, namn: p.namn, rubriker: p.rubriker, kannetecken: p.kannetecken }))
+  }, null, 2);
+}
+var _inbyggd = (o) => {
+  const v = (
+    /** @type {NonNullable<ReturnType<typeof valideraImportprofil>>} */
+    valideraImportprofil(o, { kalla: "inbyggd" })
+  );
+  const p = { ...v, id: o.id };
+  Object.values(p.rubriker).forEach(Object.freeze);
+  Object.freeze(p.rubriker);
+  Object.freeze(p.kannetecken);
+  return Object.freeze(p);
+};
+var INBYGGDA_PROFILER = Object.freeze([
+  // CSV-mallen som lönefilens ruta laddar ner (lonefil_mall.csv).
+  _inbyggd({
+    id: "inbyggd-csv-mallen",
+    namn: "Verktygets CSV-mall",
+    rubriker: { bas: ["BAS-intervall"], yrke: ["AID"], lon: ["Manadslon"], alder: ["Alder"], kon: ["Kon"], poang: ["Poang"] }
+  }),
+  // Testdatans personalfil (npm run gen:testdata, tools/lib/testdata.mjs). Kolumnen Ansvar är ett kännetecken men
+  // ingen roll: en kolumn som bara heter Ansvar läses aldrig som ansvarskod.
+  _inbyggd({
+    id: "inbyggd-testdata",
+    namn: "Verktygets testdata",
+    rubriker: { bas: ["BAS"], yrke: ["AID-etikett"], lon: ["Månadslön"], alder: ["Ålder"], kon: ["Kön"] },
+    kannetecken: ["Ansvar", "BAS", "AID-etikett", "Månadslön", "Ålder", "Kön"]
+  }),
+  // Verktygets egna fältnamn (fälten i dess rader, som demodatan har). Namnet säger inte demo: en verklig fil kan ha
+  // just de rubrikerna. Id:t är det förra.
+  _inbyggd({
+    id: "inbyggd-demodata",
+    namn: "Verktygets grundfält",
+    rubriker: { bas: ["bas"], yrke: ["yrke", "aid"], lon: ["lon"], alder: ["alder"], kon: ["kon"] }
+  })
+]);
 
 // src/lib/aid-etiketter.js
 var LISTA = Object.freeze({
@@ -2082,181 +2264,10 @@ function ansvarsUnderrader(rader, { k }) {
   }).filter(Boolean);
 }
 
-// src/lib/importprofiler.js
-var IMPORTPROFIL_FORMAT = "lonekartlaggning-importprofiler";
-var IMPORTPROFIL_VERSION = 1;
-var IMPORTPROFIL_ROLLER = ["bas", "yrke", "lon", "alder", "kon", "poang", "ansvar"];
-var OBLIGATORISKA_ROLLER = ["bas", "yrke", "lon", "kon"];
-var KANNETECKEN_ROLLER = ["bas", "yrke", "lon", "alder", "kon"];
-var IMPORTPROFIL_KALLOR = ["organisationspaket", "konfiguration", "inbyggd"];
-var MAX_PROFILER = 50;
-var MAX_RUBRIKER_PER_ROLL = 20;
-var MAX_TEXT = 80;
-var PNR = /\b(19|20)?\d{6}[-+]?\d{4}\b/;
-var BORT = /[\u0000-\u001f\u007f<>"'&]/g;
-function normaliseraRubrik(s) {
-  return String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-function _text(v) {
-  if (typeof v !== "string") return null;
-  const t = v.replace(BORT, "").trim();
-  if (!t || t.length > MAX_TEXT) return null;
-  if (PNR.test(t)) return null;
-  return t;
-}
-function _rubrik(v) {
-  const t = _text(v);
-  return t && normaliseraRubrik(t) ? t : null;
-}
-function _rubrikLista(v, max) {
-  if (!Array.isArray(v) || !v.length || v.length > max) return null;
-  const ut = [], sedda = /* @__PURE__ */ new Set();
-  for (const x of v) {
-    const r = _rubrik(x);
-    if (!r) return null;
-    const n = normaliseraRubrik(r);
-    if (!sedda.has(n)) {
-      sedda.add(n);
-      ut.push(r);
-    }
-  }
-  return ut;
-}
-function _hash(s) {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0;
-  return h.toString(36);
-}
-function _id(namn, kannetecken) {
-  const slug = namn.toLowerCase().replace(/[åä]/g, "a").replace(/ö/g, "o").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-  return `${slug || "profil"}-${_hash(namn + "|" + kannetecken.map(normaliseraRubrik).join("|"))}`;
-}
-function valideraImportprofil(o, { kalla } = {}) {
-  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
-  const namn = _text(o.namn);
-  if (!namn) return null;
-  if (!o.rubriker || typeof o.rubriker !== "object" || Array.isArray(o.rubriker)) return null;
-  const rubriker = {};
-  for (const roll of IMPORTPROFIL_ROLLER) {
-    if (o.rubriker[roll] == null) continue;
-    const lista = _rubrikLista(o.rubriker[roll], MAX_RUBRIKER_PER_ROLL);
-    if (!lista) return null;
-    rubriker[roll] = lista;
-  }
-  if (!Object.keys(rubriker).length) return null;
-  let kannetecken;
-  if (o.kannetecken == null) {
-    kannetecken = KANNETECKEN_ROLLER.filter((r) => rubriker[r]).map((r) => rubriker[r][0]);
-    if (!kannetecken.length) return null;
-  } else {
-    kannetecken = _rubrikLista(o.kannetecken, MAX_RUBRIKER_PER_ROLL);
-    if (!kannetecken) return null;
-  }
-  const k = IMPORTPROFIL_KALLOR.includes(
-    /** @type {string} */
-    kalla
-  ) ? (
-    /** @type {string} */
-    kalla
-  ) : o.kalla === "organisationspaket" ? "organisationspaket" : "konfiguration";
-  return { id: _id(namn, kannetecken), namn, kalla: k, rubriker, kannetecken };
-}
-function valideraImportprofiler(lista, val = {}) {
-  if (!Array.isArray(lista)) return { profiler: [], bort: 0, fel: "Importprofilerna är inte en lista." };
-  if (lista.length > MAX_PROFILER) return { profiler: [], bort: lista.length, fel: `Fler än ${MAX_PROFILER} importprofiler; ingen av dem läses in.` };
-  const profiler = [], ids = /* @__PURE__ */ new Set();
-  let bort = 0;
-  for (const o of lista) {
-    const p = valideraImportprofil(o, val);
-    if (!p || ids.has(p.id)) {
-      bort++;
-      continue;
-    }
-    ids.add(p.id);
-    profiler.push(p);
-  }
-  return { profiler, bort, fel: null };
-}
-function matchaImportprofil(rubriker, profiler) {
-  const fil = /* @__PURE__ */ new Map();
-  for (const r of rubriker || []) {
-    const n = normaliseraRubrik(r);
-    if (n && !fil.has(n)) fil.set(n, String(r));
-  }
-  const ordning = (p) => {
-    const i = IMPORTPROFIL_KALLOR.indexOf(p.kalla);
-    return i < 0 ? IMPORTPROFIL_KALLOR.length : i;
-  };
-  const sorterade = (profiler || []).map((p, i) => ({ p, i })).sort((a, b) => ordning(a.p) - ordning(b.p) || a.i - b.i);
-  for (const { p } of sorterade) {
-    if (!p || !Array.isArray(p.kannetecken) || !p.kannetecken.length) continue;
-    if (!p.kannetecken.every((k) => fil.has(normaliseraRubrik(k)))) continue;
-    const mappning = {};
-    for (const roll of IMPORTPROFIL_ROLLER) {
-      const hit = (p.rubriker[roll] || []).map(normaliseraRubrik).find((n) => fil.has(n));
-      if (hit) mappning[roll] = /** @type {string} */
-      fil.get(hit);
-    }
-    return { profil: p, mappning };
-  }
-  return null;
-}
-function profilFranMappning({ namn, kalla, mappning, rubriker }) {
-  const iFilen = new Set((rubriker || []).map(String));
-  const r = {};
-  for (const roll of IMPORTPROFIL_ROLLER) {
-    const rubrik = mappning && mappning[roll];
-    if (rubrik && iFilen.has(rubrik)) r[roll] = [rubrik];
-  }
-  if (!OBLIGATORISKA_ROLLER.every((roll) => r[roll])) return null;
-  return valideraImportprofil({ namn, rubriker: r }, { kalla });
-}
-function importprofilerTillJson(profiler) {
-  return JSON.stringify({
-    format: IMPORTPROFIL_FORMAT,
-    version: IMPORTPROFIL_VERSION,
-    profiler: (profiler || []).map((p) => ({ id: p.id, namn: p.namn, rubriker: p.rubriker, kannetecken: p.kannetecken }))
-  }, null, 2);
-}
-var _inbyggd = (o) => {
-  const v = (
-    /** @type {NonNullable<ReturnType<typeof valideraImportprofil>>} */
-    valideraImportprofil(o, { kalla: "inbyggd" })
-  );
-  const p = { ...v, id: o.id };
-  Object.values(p.rubriker).forEach(Object.freeze);
-  Object.freeze(p.rubriker);
-  Object.freeze(p.kannetecken);
-  return Object.freeze(p);
-};
-var INBYGGDA_PROFILER = Object.freeze([
-  // CSV-mallen som lönefilens ruta laddar ner (lonefil_mall.csv).
-  _inbyggd({
-    id: "inbyggd-csv-mallen",
-    namn: "Verktygets CSV-mall",
-    rubriker: { bas: ["BAS-intervall"], yrke: ["AID"], lon: ["Manadslon"], alder: ["Alder"], kon: ["Kon"], poang: ["Poang"] }
-  }),
-  // Testdatans personalfil (npm run gen:testdata, tools/lib/testdata.mjs). Kolumnen Ansvar är ett kännetecken men
-  // ingen roll: en kolumn som bara heter Ansvar läses aldrig som ansvarskod.
-  _inbyggd({
-    id: "inbyggd-testdata",
-    namn: "Verktygets testdata",
-    rubriker: { bas: ["BAS"], yrke: ["AID-etikett"], lon: ["Månadslön"], alder: ["Ålder"], kon: ["Kön"] },
-    kannetecken: ["Ansvar", "BAS", "AID-etikett", "Månadslön", "Ålder", "Kön"]
-  }),
-  // Verktygets egna fältnamn (fälten i dess rader, som demodatan har). Namnet säger inte demo: en verklig fil kan ha
-  // just de rubrikerna. Id:t är det förra.
-  _inbyggd({
-    id: "inbyggd-demodata",
-    namn: "Verktygets grundfält",
-    rubriker: { bas: ["bas"], yrke: ["yrke", "aid"], lon: ["lon"], alder: ["alder"], kon: ["kon"] }
-  })
-]);
-
 // src/lib/inlasning.js
-function _normaliseraTaltext(varde) {
+function _normaliseraTaltext(varde, { tusentalTreSiffror = true } = {}) {
   if (typeof varde === "number") return isFinite(varde) ? String(varde) : "";
-  let s = varde.toString().trim().replace(/[\s  ']/g, "").replace(/(kronor|kr|sek|år|:-|,-|%)\.?$/i, "").replace(/^(kr|sek)\.?/i, "").replace(/−/g, "-").replace(/^\+/, "");
+  let s = varde.toString().trim().replace(/[\s\u00a0\u202f']/g, "").replace(/−/g, "-").replace(/^\+/, "").replace(/(kronor|kr|sek|år|:-|,-|%)\.?$/i, "").replace(/^(-?)(kr|sek)\.?/i, "$1");
   if (!/^-?[\d.,]*\d[\d.,]*$/.test(s)) return "";
   const lastDot = s.lastIndexOf("."), lastComma = s.lastIndexOf(",");
   if (lastDot !== -1 && lastComma !== -1) {
@@ -2265,10 +2276,12 @@ function _normaliseraTaltext(varde) {
     if (!tusental.test(s.slice(0, decimal))) return "";
     s = s.slice(0, decimal).replace(/[.,]/g, "") + "." + s.slice(decimal + 1);
   } else if (lastComma !== -1) {
-    if (/^-?[1-9]\d{0,2}(,\d{3})+$/.test(s)) s = s.replace(/,/g, "");
+    const tusenRe = tusentalTreSiffror ? /^-?[1-9]\d{0,2}(,\d{3})+$/ : /^-?[1-9]\d{0,2}(,\d{3}){2,}$/;
+    if (tusenRe.test(s)) s = s.replace(/,/g, "");
     else s = s.replace(/,/g, ".");
   } else if (lastDot !== -1) {
-    if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+    const tusenRe = tusentalTreSiffror ? /^-?[1-9]\d{0,2}(\.\d{3})+$/ : /^-?[1-9]\d{0,2}(\.\d{3}){2,}$/;
+    if (tusenRe.test(s)) s = s.replace(/\./g, "");
   }
   return /^-?(\d+(\.\d*)?|\.\d+)$/.test(s) ? s : "";
 }
@@ -2277,11 +2290,11 @@ function tolkaTal(v) {
   const n = parseFloat(_normaliseraTaltext(v));
   return isNaN(n) ? 0 : n;
 }
-function tolkaTalStrikt(v) {
+function tolkaTalStrikt(v, opts = {}) {
   if (v == null) return { status: "empty", value: 0, raw: v };
   const raw = v.toString();
   if (raw.trim() === "") return { status: "empty", value: 0, raw };
-  const n = parseFloat(_normaliseraTaltext(v));
+  const n = parseFloat(_normaliseraTaltext(v, opts));
   if (isNaN(n)) return { status: "invalid", value: 0, raw };
   return { status: "ok", value: n, raw };
 }
@@ -2291,7 +2304,7 @@ function _yrkeEtikett(s) {
   return rest.trim().replace(/[<>"'&]/g, "");
 }
 function _stadaYrkesfalt(varde) {
-  if (!varde) return "";
+  if (varde == null) return "";
   const s = varde.toString().trim();
   if (!s) return "";
   const aid = sifferprefixAvYrke(s) ?? "";
@@ -2328,17 +2341,17 @@ function _utanHtmlTecken(s) {
   return s.toString().replace(/[<>"'&]/g, "");
 }
 function _normaliseraBas(varde) {
-  if (!varde) return "";
+  if (varde == null) return "";
   const v = _utanHtmlTecken(varde).trim().toUpperCase();
   return v.replace(/^BAS\b[\s\-_:]*/i, "").trim() || v;
 }
 function _normaliseraPolicyAid(varde) {
-  if (!varde) return "";
+  if (varde == null) return "";
   const v = _utanHtmlTecken(varde).trim();
   return sifferprefixAvYrke(v) ?? v;
 }
 function _normaliseraKon(varde) {
-  if (!varde) return "";
+  if (varde == null) return "";
   const v = varde.toString();
   const delar = v.match(/^([^()]*)\(([^()]*)\)\s*$/);
   if (delar) {
@@ -2499,12 +2512,12 @@ function tolkaStatistikfil(rubriker, rader) {
   };
   const aidKol = k.aid;
   if (aidKol == null || k.median == null) return { fel: "Filen saknar kolumnen AID eller Median. Kontrollera rubrikraden och läs in filen igen." };
-  const tal = (r, kol) => {
+  const tal = (r, kol, opts) => {
     if (kol == null) return null;
-    const t = tolkaTalStrikt(r[kol]);
+    const t = tolkaTalStrikt(r[kol], opts);
     return t.status === "ok" ? t.value : null;
   };
-  const andelar = rader.map((r) => tal(r, k.andelKv));
+  const andelar = rader.map((r) => tal(r, k.andelKv, { tusentalTreSiffror: false }));
   const decimal = andelar.some((a) => a != null) && andelar.every((a) => a == null || a <= 1);
   const ut = [];
   rader.forEach((r, i) => {
@@ -2541,15 +2554,28 @@ function tolkaLonerad(falt, referensar, medAnsvar = false) {
   const konRaw = falt.kon;
   const lonParsed = tolkaTalStrikt(falt.lon);
   const alderParsed = tolkaTalStrikt(falt.alder);
-  const poangParsed = tolkaTalStrikt(falt.poang);
+  const poangParsed = tolkaTalStrikt(falt.poang, { tusentalTreSiffror: false });
   const yrkeFull = _stadaYrkesfalt(falt.yrke);
   const aid = sifferprefixAvYrke(yrkeFull) ?? "";
   const yrkeLabel = aid ? yrkeFull.slice(aid.length).trim() : yrkeFull;
   let alderVal = alderParsed.value;
   let alderStatus = alderParsed.status;
-  if (alderStatus === "ok" && alderVal >= 1900 && alderVal <= referensar - 15) {
+  const isoFodelsedatum = falt.alder != null ? String(falt.alder).trim().match(/^((?:19|20)\d{2})-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/) : null;
+  if (isoFodelsedatum) {
+    const fodelsear = Number(isoFodelsedatum[1]);
+    if (fodelsear >= 1900 && fodelsear <= referensar - 15) {
+      alderVal = referensar - fodelsear;
+      alderStatus = "birthyear";
+    } else {
+      alderVal = 0;
+      alderStatus = "invalid";
+    }
+  } else if (alderStatus === "ok" && alderVal >= 1900 && alderVal <= referensar - 15) {
     alderVal = referensar - alderVal;
     alderStatus = "birthyear";
+  } else if (alderStatus === "ok" && alderVal > 200) {
+    alderVal = 0;
+    alderStatus = "invalid";
   }
   return {
     bas: _normaliseraBas(basRaw),
@@ -2683,8 +2709,28 @@ function hittaRubrikrad(rader, sokordsgrupper, minTraffar = 2, profiler = []) {
   return bast.hits >= minTraffar ? bast : { line: 0, delning: 0, hits: 0 };
 }
 var _AVGRANSARE = [";", ",", "	", "|"];
+function _delaCsvRad(rad, delim) {
+  const celler = [];
+  let cur = "", iCitat = false;
+  for (let i = 0; i < rad.length; i++) {
+    const ch = rad[i];
+    if (ch === '"') {
+      if (iCitat && rad[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else iCitat = !iCitat;
+    } else if (ch === delim && !iCitat) {
+      celler.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  celler.push(cur);
+  return celler;
+}
 function _hittaCsvRubrik(text, sokordsgrupper, minTraffar = 2, profiler = []) {
-  const delningar = text.split(_RADSLUT).slice(0, RUBRIKRAD_SOKDJUP).map((rad) => _AVGRANSARE.map((d) => ({ d, celler: rad.split(d).map((c) => c.replace(/^"+|"+$/g, "")) })).filter((x) => x.celler.length > 1));
+  const delningar = text.split(_RADSLUT).slice(0, RUBRIKRAD_SOKDJUP).map((rad) => _AVGRANSARE.map((d) => ({ d, celler: _delaCsvRad(rad, d) })).filter((x) => x.celler.length > 1));
   const r = hittaRubrikrad(delningar.map((rad) => rad.map((x) => x.celler)), sokordsgrupper, minTraffar, profiler);
   if (!r.hits) return { line: 0, delim: _gissaAvgransare(text), hits: 0 };
   return { line: r.line, delim: delningar[r.line][r.delning].d, hits: r.hits };
@@ -2827,18 +2873,21 @@ function slumpensGranser(kv, ma) {
   if (kv.length + ma.length <= STOR_GRUPP) return omkastningsGranser(kv, ma);
   const medKv = median(kv), medMa = median(ma);
   const r = [...kv.map((v) => Math.abs(Math.log(v) - Math.log(medKv))), ...ma.map((v) => Math.abs(Math.log(v) - Math.log(medMa)))];
-  const h = 100 * Z_95 * MEDIAN_SE_FAKTOR * MAD_TILL_SIGMA * median(r) * Math.sqrt(1 / kv.length + 1 / ma.length);
+  const mad = median(r);
+  if (mad === 0) return omkastningsGranser(kv, ma);
+  const h = 100 * Z_95 * MEDIAN_SE_FAKTOR * MAD_TILL_SIGMA * mad * Math.sqrt(1 / kv.length + 1 / ma.length);
   return { lag: 100 - h, hog: 100 + h };
 }
 function bedomSkillnad(kv, ma, { golv = 10, granser } = {}) {
-  const kvot = konsMedianerUrLoner(kv, ma).kvotPct ?? NaN, avstand = Math.abs(100 - kvot);
+  const kvG = (kv || []).filter((v) => v > 0), maG = (ma || []).filter((v) => v > 0);
+  const kvot = konsMedianerUrLoner(kvG, maG).kvotPct ?? NaN, avstand = Math.abs(100 - kvot);
   const direktiv = direktivMarkering(kvot);
-  if (kv.length < golv || ma.length < golv || kv.length < 2 || ma.length < 2 || !isFinite(kvot))
+  if (kvG.length < golv || maG.length < golv || kvG.length < 2 || maG.length < 2 || !isFinite(kvot))
     return { kvot, avstand, sakerstalld: null, niva: (
       /** @type {'ejbedomd'} */
       "ejbedomd"
     ), direktiv, granser: null };
-  const gr = granser || slumpensGranser(kv, ma);
+  const gr = granser || slumpensGranser(kvG, maG);
   const sakerstalld = isFinite(gr.lag) && isFinite(gr.hog) ? kvot < gr.lag || kvot > gr.hog : null;
   return { kvot, avstand, sakerstalld, niva: statusNiva(avstand, sakerstalld), direktiv, granser: gr };
 }
@@ -2856,8 +2905,11 @@ function arKvinnodominerad(pct, definition = "do", grans = KVINNO_TROSKEL_STANDA
 }
 function konsklass(pct, definition = "do", grans = KVINNO_TROSKEL_STANDARD) {
   if (typeof pct !== "number" || !isFinite(pct)) return "";
-  if (arKvinnodominerad(pct, definition, grans)) return "kvinnodominerad";
-  if (arKvinnodominerad(100 - pct, definition, grans)) return "mansdominerad";
+  const kvDom = arKvinnodominerad(pct, definition, grans);
+  const maDom = arKvinnodominerad(100 - pct, definition, grans);
+  if (kvDom && maDom) return "blandad";
+  if (kvDom) return "kvinnodominerad";
+  if (maDom) return "mansdominerad";
   return "blandad";
 }
 function _sorteratUnderlag(lons) {
@@ -2945,12 +2997,11 @@ function aldersjusteradSkillnad(kvRader, jmfRader, { golv = ALDERS_GOLV_STANDARD
   }
   if (!(Sxx > 1e-9)) return null;
   const b = Sxy / Sxx, a = Sy / n - b * mx;
-  const kvAlla = (kvRader || []).filter((r) => r && r.lon > 0);
-  const kvMedAlder = kvAlla.filter(ok);
-  if (!kvAlla.length || !kvMedAlder.length) return null;
+  const kvMedAlder = (kvRader || []).filter(ok);
+  if (!kvMedAlder.length) return null;
   const pred = kvMedAlder.map((r) => Math.exp(a + b * r.alder));
   const medianJusterad = median(pred);
-  const kvMedian = median(kvAlla.map((r) => r.lon));
+  const kvMedian = median(kvMedAlder.map((r) => r.lon));
   if (!(medianJusterad > 0) || !(kvMedian > 0)) return null;
   const gapKr = medianJusterad - kvMedian;
   return { medianJusterad, gapKr, gapPct: gapKr * 100 / kvMedian, metod: "alder" };
@@ -3005,6 +3056,7 @@ function aggregeraOrgKvDom(data, kvinnoGrans = KVINNO_TROSKEL_STANDARD, K = 10, 
       label: g.label,
       n: g.n,
       nKv: g.nKv,
+      nMa: g.n - g.nKv,
       kvinnoPct,
       klass,
       median: median(g.lons),
@@ -3636,6 +3688,7 @@ function _matt(lons, matt) {
       return kvantil(lons, 0.75);
     case "p90":
       return kvantil(lons, 0.9);
+    // Lönespridning som kvot (P90 / P10); årsbokslutet använder i stället (P90 − P10) / median.
     case "spridning": {
       const p10 = kvantil(lons, 0.1);
       return p10 > 0 ? kvantil(lons, 0.9) / p10 : null;
@@ -4489,7 +4542,7 @@ function tolkaPaket(text) {
   }
   if (!o || typeof o !== "object" || Array.isArray(o)) return { ok: false, fel: "Filen är inte ett organisationspaket." };
   if (o.format !== PAKET_FORMAT) return { ok: false, fel: "Filen är inte ett organisationspaket för lönekartläggning." };
-  if (typeof o.version !== "number" || o.version > PAKET_VERSION) {
+  if (!Number.isInteger(o.version) || o.version < 1 || o.version > PAKET_VERSION) {
     return { ok: false, fel: `Paketet har version ${o.version}; verktyget läser version ${PAKET_VERSION}. Uppdatera verktyget.` };
   }
   const organisation = _text2(o.organisation?.namn);
@@ -4665,8 +4718,8 @@ function gapPerBas(rader, basLista, { golv }) {
       return;
     }
     const beta = fit.beta[1];
-    const se = Math.sqrt(fit.vcovHC3[1][1]);
-    const p = pVardeTvasidigt(beta / se, fit.n, fit.k);
+    const se = Math.sqrt(Math.max(0, fit.vcovHC3[1][1]));
+    const p = pVardeTvasidigt(se > 0 ? beta / se : NaN, fit.n, fit.k);
     const tq = tKvantil(0.975, fit.n - fit.k);
     const ciLo = (Math.exp(beta - tq * se) - 1) * 100;
     const ciHi = (Math.exp(beta + tq * se) - 1) * 100;
@@ -4720,7 +4773,7 @@ function justeradSkillnad(rader0, { medAlder = harAlderIRader(rader0) } = {}) {
     if (giltiga.length < X[0].length + OVER_KOEFFICIENTER) continue;
     const fit = anpassaOLS(X, y);
     if (!fit) continue;
-    const b = fit.beta[1], se = Math.sqrt(fit.vcovHC3[1][1]);
+    const b = fit.beta[1], se = Math.sqrt(Math.max(0, fit.vcovHC3[1][1]));
     const tq = tKvantil(0.975, fit.n - fit.k);
     const ki = (d) => fit.utanSpridning ? null : (Math.exp(b + d * tq * se) - 1) * 100;
     return {
@@ -4841,6 +4894,7 @@ function inomYrkesgrupp(rader, y, kol) {
 }
 var KVANTIL_MAX_VARV = 60;
 function kvantilregression(X, y, tau, maxVarv = KVANTIL_MAX_VARV, tolerans = 1e-5, start = null) {
+  if (!X || !X.length || !X[0]?.length) return null;
   const n = X.length, k = X[0].length;
   if (n < k + OVER_KOEFFICIENTER) return null;
   let beta;
@@ -4976,8 +5030,8 @@ function blinderOaxaca(rader, { golv, modell = FORKLARINGSMODELL_STANDARD }) {
     rawGapPct: pct(rawGapLog),
     explainedPct: pct(qSum),
     unexplainedPct: pct(uSum + iSum),
-    andelForklarad: qSum / rawGapLog * 100,
-    andelOforklarad: (uSum + iSum) / rawGapLog * 100,
+    andelForklarad: Math.abs(rawGapLog) < 1e-9 ? null : qSum / rawGapLog * 100,
+    andelOforklarad: Math.abs(rawGapLog) < 1e-9 ? null : (uSum + iSum) / rawGapLog * 100,
     components,
     componentsPct: Object.fromEntries(Object.entries(components).map(([k, c]) => [k, { q: pct(c.q), u: pct(c.u), i: pct(c.i) }])),
     // BAS-fälten när BAS-indikatorer används, gruppfälten när yrkesgrupp inom BAS används (null annars).
@@ -5096,9 +5150,9 @@ function huvudregression(rader, { modell: modellIn = null, medAlder = harAlderIR
     return { error: "Ingen lönespridning att skatta: lönen bestäms helt av modellens variabler (till exempel samma lön för alla), så det finns ingen osäkerhet att redovisa.", errorCode: "ingen_spridning", triedSteps };
   const skattad = chosen.modelName === "full" ? modell : chosen.modelName === "utanYrke" ? utanYrke : { ...utanYrke, bas: false };
   const betaKon = chosen.beta[1];
-  const seKonR = Math.sqrt(chosen.vcovHC3[1][1]);
-  const seKonC = Math.sqrt(chosen.vcovClassic[1][1]);
-  const tStat = betaKon / seKonR;
+  const seKonR = Math.sqrt(Math.max(0, chosen.vcovHC3[1][1]));
+  const seKonC = Math.sqrt(Math.max(0, chosen.vcovClassic[1][1]));
+  const tStat = seKonR > 0 ? betaKon / seKonR : NaN;
   const pValue = pVardeTvasidigt(tStat, chosen.n, chosen.k);
   const pct = (Math.exp(betaKon) - 1) * 100;
   const tq = tKvantil(0.975, chosen.n - chosen.k);
@@ -5110,9 +5164,9 @@ function huvudregression(rader, { modell: modellIn = null, medAlder = harAlderIR
   let ageP = null;
   if (skattad.alder) {
     const betaAge = chosen.beta[2];
-    const seAge = Math.sqrt(chosen.vcovHC3[2][2]);
+    const seAge = Math.sqrt(Math.max(0, chosen.vcovHC3[2][2]));
     ageEffect = (Math.exp(betaAge) - 1) * 100;
-    ageP = pVardeTvasidigt(betaAge / seAge, chosen.n, chosen.k);
+    ageP = pVardeTvasidigt(seAge > 0 ? betaAge / seAge : NaN, chosen.n, chosen.k);
   }
   let basEffekter = null;
   if (skattad.bas && !skattad.yrkesgrupp) {
@@ -5120,13 +5174,13 @@ function huvudregression(rader, { modell: modellIn = null, medAlder = harAlderIR
     basEffekter = basInd.map((b, j) => {
       const idx = forsta + j;
       const beta = chosen.beta[idx];
-      const se = Math.sqrt(chosen.vcovHC3[idx][idx]);
+      const se = Math.sqrt(Math.max(0, chosen.vcovHC3[idx][idx]));
       return {
         bas: b,
         pct: (Math.exp(beta) - 1) * 100,
         low: (Math.exp(beta - tq * se) - 1) * 100,
         high: (Math.exp(beta + tq * se) - 1) * 100,
-        p: pVardeTvasidigt(beta / se, chosen.n, chosen.k)
+        p: pVardeTvasidigt(se > 0 ? beta / se : NaN, chosen.n, chosen.k)
       };
     });
   }
@@ -5143,7 +5197,7 @@ function huvudregression(rader, { modell: modellIn = null, medAlder = harAlderIR
     const first = Number(seqOk[0].gapPct);
     const last = Number(seqOk[seqOk.length - 1].gapPct);
     if (Math.abs(first) > 0.1) {
-      explainedShare = (Math.abs(first) - Math.abs(last)) / Math.abs(first) * 100;
+      explainedShare = (first - last) / first * 100;
     }
   }
   const tillfor = variabelTillfor(raw, ageMean, basList, { golv, harYrke: raw.some((d) => d.aid || d.yrke) });
@@ -5428,7 +5482,7 @@ function gruppMde(nKv, nMa, sigma) {
   return { mdePct, level, tooSmall };
 }
 function extremvarden(rader, golv, troskel = EXTREMVARDE_Z) {
-  const d = rader;
+  const d = (rader || []).filter((r) => r && r.lon > 0);
   if (!d.length) return [];
   const byBas = {};
   d.forEach((r, idx) => {
@@ -5437,15 +5491,25 @@ function extremvarden(rader, golv, troskel = EXTREMVARDE_Z) {
   });
   const results = [];
   Object.entries(byBas).forEach(([_bas2, rows]) => {
-    if (rows.length < golv) return;
+    if (rows.length < Math.max(2, golv)) return;
     const logs = rows.map((r) => Math.log(r.lon));
-    const mean = logs.reduce((s, v) => s + v, 0) / logs.length;
-    const variance = logs.reduce((s, v) => s + (v - mean) ** 2, 0) / Math.max(1, logs.length - 1);
-    const sd = Math.sqrt(variance);
-    if (sd === 0) return;
+    const y0 = logs[0];
+    const dLogs = logs.map((v) => v - y0);
+    let S = 0, S2 = 0;
+    for (const v of dLogs) {
+      S += v;
+      S2 += v * v;
+    }
+    const m = rows.length - 1;
+    const denomVar = Math.max(1, m - 1);
     const groupMedian = median(rows.map((r) => r.lon));
-    rows.forEach((r) => {
-      const z = (Math.log(r.lon) - mean) / sd;
+    rows.forEach((r, i) => {
+      const yi = dLogs[i];
+      const meanOvr = (S - yi) / m;
+      const varOvr = (S2 - yi * yi - m * meanOvr * meanOvr) / denomVar;
+      const sdOvr = Math.sqrt(Math.max(0, varOvr));
+      if (!(sdOvr > 1e-12)) return;
+      const z = (yi - meanOvr) / sdOvr;
       if (Math.abs(z) >= troskel) {
         results.push({
           radnr: r.radnr ?? null,
@@ -5840,18 +5904,21 @@ function _fkCell(roll, rad) {
     return { "rå": ra, tolkat: tolkat ?? null, fel: fel2, text: tom ? "(tom)" : `${ra} tolkat som ${t || ANSVAR_TEXT.inget}` };
   }
   const n = typeof tolkat === "number" && isFinite(tolkat) ? tolkat : null;
-  const lika = n != null && ra === String(n);
+  const norm = (s) => s.replace(/[\s\u00a0\u202f]+/g, " ").trim();
+  const talText = n != null ? _fkTal(n) : "";
+  const alderText = n != null ? `${talText} år` : "";
+  const lika = (visad) => n != null && (ra === String(n) || norm(ra) === norm(visad));
   if (roll === "lon") {
     const fel2 = status === "invalid" ? "kan inte läsas som tal: raden faller bort" : tom ? "saknas: raden faller bort" : n == null || n <= 0 ? "noll eller negativ: raden faller bort" : null;
-    return { "rå": ra, tolkat: n, fel: fel2, text: status === "invalid" ? ra : visa(_fkTal(n), lika) };
+    return { "rå": ra, tolkat: n, fel: fel2, text: status === "invalid" ? ra : visa(talText, lika(talText)) };
   }
   if (roll === "alder") {
-    if (status === "birthyear") return { "rå": ra, tolkat: n, fel: null, text: `${ra} tolkat som ${_fkTal(n)} år` };
+    if (status === "birthyear") return { "rå": ra, tolkat: n, fel: null, text: `${ra} tolkat som ${alderText}` };
     const fel2 = status === "invalid" ? "kan inte läsas som tal" : tom ? "saknas" : n != null && (n < FK_ALDER_MIN || n > FK_ALDER_MAX) ? `utanför ${FK_ALDER_MIN}–${FK_ALDER_MAX} år` : null;
-    return { "rå": ra, tolkat: n, fel: fel2, text: status === "invalid" ? ra : visa(`${_fkTal(n)} år`, lika) };
+    return { "rå": ra, tolkat: n, fel: fel2, text: status === "invalid" ? ra : visa(alderText, lika(alderText)) };
   }
   const fel = status === "invalid" ? "kan inte läsas som tal" : null;
-  return { "rå": ra, tolkat: n, fel, text: status === "invalid" ? ra : visa(_fkTal(n), lika) };
+  return { "rå": ra, tolkat: n, fel, text: status === "invalid" ? ra : visa(talText, lika(talText)) };
 }
 function byggForhandskontroll({ rader = [], data = [], konVarden = [], parseStats = {}, headers = [], mappning = {}, k = FK_SMA_GRUPP, profil = null } = {}) {
   const ps = parseStats || {};
@@ -6235,7 +6302,7 @@ function ritaExtremvarden() {
         <thead><tr>
             <th>Rad</th><th>BAS</th><th>${stor(T.enhet.en)}</th><th>Kön</th><th class="t-hoger">Ålder</th>
             <th class="t-hoger">Lön</th><th class="t-hoger">BAS-median</th>
-            <th class="t-hoger">Diff %</th><th class="t-hoger">Avvikelse (sd)</th><th>Bedömning</th>
+            <th class="t-hoger">Skillnad %</th><th class="t-hoger">Avvikelse (standardavvikelser)</th><th>Bedömning</th>
         </tr></thead>
         <tbody>
             ${outs.map((o) => {
@@ -6259,7 +6326,7 @@ function ritaExtremvarden() {
         </tbody>
     </table></div>
     <p class="text-dampad-xs lh-1_5 marg-t-10">
-        <strong>Tolkning:</strong> en avvikelse på minst ${threshold} betyder att personens lön ligger minst ${threshold} standardavvikelser från BAS-gruppens log-medellön. Negativa värden = lön betydligt under gruppen, positiva = betydligt över. Granska för att avgöra om det är registerfel, sakligt motiverat eller faktisk avvikelse.
+        <strong>Tolkning:</strong> en avvikelse på minst ${threshold} betyder att personens lön ligger minst ${threshold} standardavvikelser från övriga i BAS-gruppens log-medellön. Negativa värden = lön betydligt under gruppen, positiva = betydligt över. Granska för att avgöra om det är registerfel, sakligt motiverat eller faktisk avvikelse.
     </p>`;
 }
 function uppstartExtremvardenBasrang() {
@@ -6525,10 +6592,8 @@ function livscykelRegression(rader, { fixBas, golv }) {
   if (fit.utanSpridning) return { error: `Lönen bestäms helt av kön, ålder och ${STANDARDTERMER.niva.en} i underlaget (till exempel samma lön för alla), så det finns ingen osäkerhet att skatta.`, errorCode: "ingen_spridning" };
   const n = fit.n;
   const k = fit.k;
-  const adjR2 = 1 - (1 - fit.R2) * (n - 1) / (n - k);
-  const yMedel = y.reduce((a, b) => a + b, 0) / n;
-  const rss = (1 - fit.R2) * y.reduce((s, v) => s + (v - yMedel) * (v - yMedel), 0);
-  const aic = n * Math.log(rss / n) + 2 * k;
+  const adjR2 = fit.adjR2;
+  const aic = n * Math.log(fit.rss / n) + 2 * k;
   const Z = tKvantil(0.975, fit.n - fit.k);
   const idxKv = 1;
   const idxKvAge = 4;
@@ -6543,6 +6608,20 @@ function livscykelRegression(rader, { fixBas, golv }) {
   const kvAge2SE = Math.sqrt(fit.vcovHC3[idxKvAge2][idxKvAge2]);
   const kvAge2T = kvAge2SE > 0 ? fit.beta[idxKvAge2] / kvAge2SE : 0;
   const kvAge2PVal = pVardeTvasidigt(kvAge2T, fit.n, fit.k);
+  const vcovSamspel = [
+    [fit.vcovHC3[idxKvAge][idxKvAge], fit.vcovHC3[idxKvAge][idxKvAge2]],
+    [fit.vcovHC3[idxKvAge2][idxKvAge], fit.vcovHC3[idxKvAge2][idxKvAge2]]
+  ];
+  const invSamspel = invertera(vcovSamspel);
+  let samspelPVal;
+  if (invSamspel) {
+    const t0 = fit.beta[idxKvAge], t1 = fit.beta[idxKvAge2];
+    const W2 = Math.max(0, t0 * (invSamspel[0][0] * t0 + invSamspel[0][1] * t1) + t1 * (invSamspel[1][0] * t0 + invSamspel[1][1] * t1));
+    const df = n - k;
+    samspelPVal = df > 1e6 ? Math.exp(-W2 / 2) : Math.pow(df / (df + W2), df / 2);
+  } else {
+    samspelPVal = Math.min(kvAgePVal, kvAge2PVal);
+  }
   const aldrarKv = aldrar(raw.filter((d) => arKvinna(d))), aldrarMa = aldrar(raw.filter((d) => arMan(d)));
   const ages = aldrarKv.filter((a) => aldrarMa.includes(a));
   if (!ages.length) return { error: "Kvinnor och män i underlaget har ingen ålder gemensam mellan 25 och 65 år, så lönen vid samma ålder kan inte jämföras.", errorCode: "inget_gemensamt_spann" };
@@ -6617,6 +6696,7 @@ function livscykelRegression(rader, { fixBas, golv }) {
     kvAgePVal,
     kvAge2Coef: fit.beta[idxKvAge2],
     kvAge2PVal,
+    samspelPVal,
     alderFran: ages[0],
     alderTill: ages[ages.length - 1],
     gapFran,
@@ -6653,7 +6733,8 @@ function livscykelKurvaUtelamnad(res, basRader, k) {
   return !!fix && fix.n < k;
 }
 function livscykelMonster(res) {
-  if (!samspelSakerstallt(res.kvAgePVal, res.kvAge2PVal)) return "konstant";
+  const samspel = res.samspelPVal !== void 0 ? samspelSakerstallt(res.samspelPVal) : samspelSakerstallt(res.kvAgePVal, res.kvAge2PVal);
+  if (!samspel) return "konstant";
   const andring = Math.abs(res.gapTill) - Math.abs(res.gapFran);
   return andring > 2 ? "växande" : andring < -2 ? "krympande" : "praktiskt konstant";
 }
@@ -6661,6 +6742,7 @@ function vymodellLivscykel(res, { rader, k, huvud }) {
   const basRader = livscykelBasRader(res, rader);
   const h = huvud && !huvud.error ? { adjR2: huvud.adjR2, gapPct: huvud.konPct, p: huvud.pValue, n: huvud.n, nKv: huvud.nKvAnalysed, nMa: huvud.nMaAnalysed } : null;
   const adjR2Delta = h && h.adjR2 != null ? (res.adjR2 - h.adjR2) * 100 : null;
+  const samspel = res.samspelPVal !== void 0 ? samspelSakerstallt(res.samspelPVal) : samspelSakerstallt(res.kvAgePVal, res.kvAge2PVal);
   return {
     basRader,
     visade: basRader.filter((r) => !(r.n < k)),
@@ -6668,7 +6750,7 @@ function vymodellLivscykel(res, { rader, k, huvud }) {
     kurvaUtelamnad: livscykelKurvaUtelamnad(res, basRader, k),
     kvotFran: 100 + res.gapFran,
     kvotTill: 100 + res.gapTill,
-    samspel: samspelSakerstallt(res.kvAgePVal, res.kvAge2PVal),
+    samspel,
     monster: livscykelMonster(res),
     huvud: h,
     sammaUrval: !h || h.nKv === res.kvN && h.nMa === res.maN,
@@ -7047,7 +7129,8 @@ function _beraknaPoster(rader, k, variabler) {
     if (g === "Kvinna") kv.push(r);
     else if (g === "Man") ma.push(r);
   }
-  if (kv.length < k || ma.length < k) return null;
+  const minAntal = Math.max(1, k || 1);
+  if (kv.length < minAntal || ma.length < minAntal) return null;
   const medel = { kv: _medel3(kv), ma: _medel3(ma) };
   const wTot = (medel.ma + medel.kv) / 2;
   const n = variabler.length;
@@ -7594,6 +7677,7 @@ function _grupp(g, grans) {
       forvantad = _medianUtan(loner, r.lon);
       metod = "median";
     }
+    if (!isFinite(forvantad) || !(forvantad > 0)) continue;
     const avvikelsePct = (r.lon - forvantad) * 100 / forvantad;
     if (avvikelsePct <= -grans) {
       ut.push({
@@ -7621,11 +7705,14 @@ function flaggaIndivider(rader, { minGrupp = 10, grans = 10 } = {}) {
     if (!(r.lon > 0)) continue;
     const kon = konAv(r);
     if (kon !== "Kvinna" && kon !== "Man") continue;
+    const bas = String(r.bas ?? "").trim();
+    const aid = aidAvRad(r).trim();
+    if (!bas || !aid) continue;
     if (harAlder2 && !(r.alder > 0)) {
       utanAlder++;
       continue;
     }
-    const nyckel = `${aidAvRad(r)}\0${r.bas}`;
+    const nyckel = `${aid}\0${bas}`;
     if (!grupper.has(nyckel)) grupper.set(nyckel, []);
     grupper.get(nyckel).push(r);
   }
@@ -9705,6 +9792,19 @@ var RENSA_OVRIGT = [
   "forecast-sensitivity",
   "forecast-rem-result",
   // Löneöversyns knappresultat
+  "forecast-lutning-tabell",
+  "forecast-meter",
+  "forecast-scenarios",
+  "forecast-targets",
+  "prio-consequence-panel",
+  "prio-cost-summary",
+  "prio-pareto-summary",
+  "arsjamforelse",
+  "forhandskontroll",
+  "handlingsplan-seed-note",
+  "la-oversikt-not",
+  "skevhet-lador-not",
+  "explore-note",
   "dossier-body",
   "basdossier-body",
   "evidence-modal-content",
@@ -9712,8 +9812,8 @@ var RENSA_OVRIGT = [
 ];
 
 // src/app/08-version.js
-var APP_VERSION = "2026.11.25";
-var APP_BYGGDATUM = "2026-11-25";
+var APP_VERSION = "2026.12.06";
+var APP_BYGGDATUM = "2026-12-06";
 
 // src/app/11-diagramexport.js
 function markeraUtanExport(el, skal) {
@@ -10643,11 +10743,14 @@ function tomFlikarUtom(utom = /* @__PURE__ */ new Set()) {
     const tb = document.querySelector(`#${id} tbody`);
     if (tb && ska(tb)) tb.innerHTML = "";
   }
+  document.querySelectorAll(".view-panel table.data-table tbody").forEach((tb) => {
+    if (ska(tb) && !tb.closest("#hp-samverkan")) tb.innerHTML = "";
+  });
   for (const el of [..._rfBehallare]) if (!el.isConnected || ska(el)) {
     rensaFigur(el);
     el.innerHTML = "";
   }
-  document.querySelectorAll('.view-panel [id^="chart-"]:not(.chart-export-meny)').forEach((el) => {
+  document.querySelectorAll('.view-panel [id^="chart-"]:not(.chart-export-meny), .view-panel [id$="-diagram"], .view-panel .insight-box').forEach((el) => {
     if (ska(el)) el.innerHTML = "";
   });
   document.querySelectorAll(".view-panel .slutsatser, .view-panel .urvalsrad:not(#ak-urval)").forEach((el) => {
@@ -13155,7 +13258,8 @@ function flyttaOrganisationsfil(gammalHtml, nyHtml, meta) {
   const t = tolkaPaket(ut.json);
   if (!t.ok) return { ok: false, fel: `Paketet i den gamla filen går inte att läsa: ${t.fel}` };
   const organisation = t.paket.organisation;
-  const r = bakaIn(nyHtml, ut.json, { skapad: meta.skapad, organisation, verktygssha: meta.verktygssha });
+  const saneradJson = JSON.stringify(byggPaket({ ...t.paket, ...t.delar }));
+  const r = bakaIn(nyHtml, saneradJson, { skapad: meta.skapad, organisation, verktygssha: meta.verktygssha });
   if (!r.ok) return { ok: false, fel: r.fel.replace(/^Filen/, "Den nya filen") };
   return {
     ok: true,
@@ -13901,8 +14005,20 @@ function fordela(rader, generell, riktningar, avrundning) {
       const frac = pott / groupSum;
       gd = lons.map((x) => x > 0 ? x * frac : 0);
     } else {
-      const cap = t.dist === "target" ? t.targetLevel === "p25" ? kvantil(lons, 0.25) : median(lons) : Infinity;
-      gd = _lyftLagstForst(lons, pott, cap);
+      const posIdx = [];
+      const posLons = [];
+      lons.forEach((x, j) => {
+        if (x > 0) {
+          posIdx.push(j);
+          posLons.push(x);
+        }
+      });
+      const cap = t.dist === "target" ? t.targetLevel === "p25" ? kvantil(posLons, 0.25) : median(posLons) : Infinity;
+      const posGd = _lyftLagstForst(posLons, pott, cap);
+      gd = new Array(lons.length).fill(0);
+      posIdx.forEach((j, k) => {
+        gd[j] = posGd[k];
+      });
     }
     idxs.forEach((i, j) => {
       tgtDeltas[i] += gd[j];
@@ -14181,7 +14297,7 @@ function likalonslyftForMal(rader, { malPct = TROSKELMAL_STANDARD_PCT, signifika
   const kvinnor = rader.filter(arKvinna);
   const utgangslage = skatta(rader);
   if (utgangslage.konPct == null) return { status: "ingenSkattning", utgangslage };
-  const okFor = (g) => signifikans ? g.pValue == null || g.pValue > TROSKELMAL_SIGNIFIKANS_P : g.konPct != null && g.konPct >= -malPct;
+  const okFor = (g) => signifikans ? g.pValue == null || g.pValue > TROSKELMAL_SIGNIFIKANS_P || g.konPct != null && g.konPct >= 0 : g.konPct != null && g.konPct >= -malPct;
   const medLyft = (x) => {
     const sim = rader.map((r) => arKvinna(r) ? { ...r, lon: r.lon * (1 + x / 100) } : r);
     const g = skatta(sim);
@@ -14481,6 +14597,459 @@ function vymodellIndividlyft(rader, { gapPct, k }) {
   const rem = individlyft(rader, { gapPct: isFinite(gapPct) ? gapPct : 5, minMen: k });
   const visade = individlyftGrupper(rem, k);
   return { rem, visade, dolda: rem.perGroup.length - visade.length, summaVisas: rem.count >= k };
+}
+
+// src/app/51-regression-paneler.js
+function _ritaPerBasGapDiagram(perBas, bhQByBas) {
+  const el = document.getElementById("chart-perbas-gap");
+  if (!el) return;
+  const ok = (perBas || []).filter((p) => p.status === "ok" && isFinite(p.gapPct));
+  if (ok.length < 2) {
+    rensaFigur(el);
+    el.innerHTML = `<p class="text-dampad-sm marg-8-0">För få ${T.niva.fl} med tillräcklig könsbalans för ett diagram — se tabellen nedan.</p>`;
+    return;
+  }
+  ritaFigur(el, _perBasFigur(ok.slice().sort((a, b) => a.gapPct - b.gapPct), bhQByBas));
+}
+var _PERBAS_STATUS = [
+  { serie: "Säkerställt, minst 3 %", farg: "granska", symbol: "romb" },
+  { serie: "Säkerställt", farg: "varning", symbol: "kvadrat" },
+  { serie: "Inte säkerställt", farg: "neutral", symbol: "cirkel" }
+];
+function _perBasDoman(sorted) {
+  const lag = Math.min(0, ...sorted.map((p) => Math.min(p.ciLow, p.gapPct))), hog = Math.max(0, ...sorted.map((p) => Math.max(p.ciHigh, p.gapPct)));
+  const luft = Math.max(0.5, (hog - lag) * 0.06);
+  return [Math.floor((lag - luft) * 2) / 2, Math.ceil((hog + luft) * 2) / 2];
+}
+function _perBasFigur(sorted, bhQByBas) {
+  const status = (p) => _PERBAS_STATUS[{ titta: 0, dokumentera: 1 }[perBasNiva(p, (bhQByBas || {})[p.bas])] ?? 2];
+  const pkt = (p) => ({
+    y: "BAS " + p.bas,
+    x: +p.gapPct.toFixed(2),
+    fel: { lag: Math.min(p.ciLow, p.gapPct), hog: Math.max(p.ciHigh, p.gapPct) },
+    n: p.n,
+    kvN: p.kvN,
+    maN: p.maN,
+    bas: p.bas,
+    markering: markeringFor(p.bas)
+  });
+  const tips = (d) => [
+    [d.y],
+    ["Oförklarad skillnad", `${talformat(d.x, "tal2")} %`],
+    ["95 % KI", `${talformat(d.fel.lag, "pct", { enhet: false })} – ${talformat(d.fel.hog, "pct")}`],
+    ["Antal", `${d.n} (${d.kvN} kv / ${d.maN} mä)`]
+  ];
+  return {
+    beskrivning: `Oförklarad löneskillnad per ${T.niva.en} med 95 % konfidensintervall. Samma siffror finns i tabellen under diagrammet.`,
+    // Noll ska ligga INOM axeln med luft på båda sidor, så att nollinjen syns också när alla gap har samma tecken.
+    x: { skala: "linjar", titel: "Oförklarad skillnad (%), negativt = kvinnor lägre", nollinje: true, doman: _perBasDoman(sorted) },
+    urval: URVAL.bas,
+    y: { skala: "band", ordning: sorted.map((p) => "BAS " + p.bas) },
+    hojd: Math.max(170, 104 + sorted.length * 30),
+    lager: _PERBAS_STATUS.map((s) => ({
+      marke: "punkt",
+      riktning: "liggande",
+      symbol: s.symbol,
+      storlek: 6,
+      serie: s.serie,
+      farg: PALETT.semantic[s.farg],
+      data: sorted.filter((p) => status(p) === s).map(pkt),
+      tips
+    })).filter((l) => l.data.length)
+  };
+}
+var _REG_TRAPPSTEG = { [_RG_STEG_BAS]: stor(T.niva.en), "+ Ålder": "Ålder", [_RG_STEG_YRKE]: `${stor(T.enhet.en)} inom BAS` };
+function _regTrappaFigur(seqOk, yrkesSteg = null, fras = `ålder och ${T.niva.en}`) {
+  const forst = seqOk[0], sist = seqOk[seqOk.length - 1];
+  const yrke = yrkesSteg && yrkesSteg.status === "ok" && typeof yrkesSteg.gapPct === "number" ? yrkesSteg : null;
+  const pct = (v) => `${svTecken(v, 1)}${svPct(v, 1)}`;
+  const pp = (v) => `${svTecken(v, 1)}${svTal(v, 1)} procentenheter`;
+  const kategorier = ["Ojusterad skillnad", ...seqOk.slice(1).map((s) => _REG_TRAPPSTEG[s.name] || s.name.replace(/^\+ /, "")), "Oförklarad skillnad", ...yrke ? [_REG_TRAPPSTEG[_RG_STEG_YRKE]] : []];
+  const steg = seqOk.slice(1).map((s, i) => {
+    const fore = seqOk[i].gapPct, efter = s.gapPct;
+    return { x: kategorier[i + 1], lag: Math.min(fore, efter), hog: Math.max(fore, efter), fore, efter, andring: efter - fore };
+  });
+  const helhet = (x, v) => ({ x, lag: Math.min(+v.toFixed(2), 0), hog: Math.max(+v.toFixed(2), 0), varde: +v.toFixed(2) });
+  const niva = (x, v, fore = 0) => ({ x, y: +v.toFixed(2), etikett: pct(v), etikettLage: v < fore ? "under" : "over" });
+  const efterHuvudtalet = yrke ? ` Räknas också ${T.enhet.en} inom BAS bort blir ${pct(yrke.gapPct)} kvar; det steget ingår inte i huvudtalet.` : "";
+  const stegTips = (d) => [[d.x], ["Ändrar skillnaden med", pp(d.andring)], ["Skillnad före", pct(d.fore)], ["Skillnad efter", pct(d.efter)]];
+  return {
+    beskrivning: `Hur löneskillnaden förklaras steg för steg: först den ojusterade skillnaden ${pct(forst.gapPct)}, sedan ett steg för varje variabel som räknas in, och sist det oförklarade ${pct(sist.gapPct)} när ${fras} räknas in.${efterHuvudtalet} Negativ skillnad betyder att kvinnor har lägre lön. Samma tal står i förklaringsbudgeten.`,
+    hojd: 320,
+    x: { skala: "band", ordning: kategorier },
+    y: { skala: "linjar", titel: "Löneskillnad (%)", nollinje: true },
+    lager: [
+      {
+        marke: "intervall",
+        serie: "Ojusterad skillnad",
+        farg: PALETT.uppdelning.helhet,
+        tjocklek: 44,
+        data: [helhet("Ojusterad skillnad", forst.gapPct)],
+        tips: (d) => [[d.x], ["Löneskillnad", pct(d.varde)]]
+      },
+      { marke: "intervall", serie: "Förklaras av", farg: PALETT.uppdelning.struktur, tjocklek: 44, data: steg, tips: stegTips },
+      {
+        marke: "intervall",
+        serie: "Oförklarad skillnad",
+        farg: PALETT.uppdelning.lonesattning,
+        tjocklek: 44,
+        data: [helhet("Oförklarad skillnad", sist.gapPct)],
+        tips: (d) => [[d.x], ["Löneskillnad", pct(d.varde)]]
+      },
+      // Yrkesgruppssteget (ADR-46) efter huvudtalet, ljusare: det ingår inte i huvudtalet.
+      ...yrke ? [{
+        marke: "intervall",
+        serie: "Utöver huvudtalet",
+        farg: PALETT.uppdelning.strukturLjus,
+        tjocklek: 44,
+        data: [{ x: _REG_TRAPPSTEG[_RG_STEG_YRKE], lag: Math.min(sist.gapPct, yrke.gapPct), hog: Math.max(sist.gapPct, yrke.gapPct), fore: sist.gapPct, efter: yrke.gapPct, andring: yrke.gapPct - sist.gapPct }],
+        tips: (d) => [[d.x], ["Ändrar skillnaden med", pp(d.andring)], ["Skillnad före", pct(d.fore)], [`Kvar efter ${T.enhet.bf}`, pct(d.efter)], ["Ingår inte i huvudtalet", ""]]
+      }] : [],
+      // Nivån efter varje steg, med sitt värde: ett streck och en etikett.
+      {
+        marke: "punkt",
+        symbol: "streck",
+        serie: "Skillnad efter steget",
+        legend: false,
+        farg: PALETT.semantic.mork,
+        storlek: 11,
+        data: [
+          niva("Ojusterad skillnad", forst.gapPct),
+          ...seqOk.slice(1).map((s, i) => niva(kategorier[i + 1], s.gapPct, seqOk[i].gapPct)),
+          niva("Oförklarad skillnad", sist.gapPct),
+          ...yrke ? [niva(_REG_TRAPPSTEG[_RG_STEG_YRKE], yrke.gapPct, sist.gapPct)] : []
+        ]
+      }
+    ]
+  };
+}
+var _regKvantilSenast = null;
+function _sattRegKvantilSenast(v) {
+  _regKvantilSenast = v;
+}
+function _hamtaRegKvantilSenast() {
+  return _regKvantilSenast;
+}
+var REG_KVANTIL_KI_B = osakerhetKonstanter().KVANTIL_KI_B, REG_KVANTIL_KI_MAX_N = osakerhetKonstanter().KVANTIL_KI_MAX_N;
+var _regKvantilMinne = null;
+var _regKvantilBakgrund = null;
+var _regKvantilAvbryt = null;
+function _regKvantilKlar() {
+  return _regKvantilBakgrund || Promise.resolve();
+}
+function regKvantilSlapp() {
+  _regKvantilAvbryt?.();
+  _regKvantilSenast = null;
+  _regKvantilMinne = null;
+}
+function _regKvantilBerakna({ direkt = false } = {}) {
+  const qr = korKvantilregressionAllaTau();
+  if (!qr) return null;
+  const results = qr.results.map((r) => ({ ...r, ki: null }));
+  const diff = { varde: qr.diffP90P10, ki: null };
+  if (qr.n > REG_KVANTIL_KI_MAX_N) {
+    return { results, diff, n: qr.n, nKv: qr.nKv, nMa: qr.nMa, kiB: 0, kiUtelamnad: `Konfidensintervallet räknas inte vid fler än ${svTal(REG_KVANTIL_KI_MAX_N, 0)} personer (tiden för ${REG_KVANTIL_KI_B} omsamplingar).` };
+  }
+  const modell = forklaringsmodell();
+  const raw = kvantilDesign(hamtaData(), modell).rader;
+  const arKv2 = arKvinna;
+  const nyckel = `${froAvTal(raw.filter(arKv2).map((d) => d.lon), raw.filter((d) => !arKv2(d)).map((d) => d.lon), raw.map((d) => d.alder || 0))}|${raw.length}|${qr.kolumner.join(",")}|${results.map((r) => r.konPct).join(",")}`;
+  if (_regKvantilMinne && _regKvantilMinne.nyckel === nyckel) return _regKvantilMinne.ut;
+  const rakna = () => {
+    const ut = _regKvantilBootstrap(raw, modell, results.map((r) => ({ ...r })), arKv2);
+    _regKvantilMinne = { nyckel, ut: { ...ut, kiUtelamnad: "", diff: { varde: diff.varde, ki: ut.diffKi }, n: qr.n, nKv: qr.nKv, nMa: qr.nMa } };
+    return _regKvantilMinne.ut;
+  };
+  if (direkt) return rakna();
+  if (!_regKvantilBakgrund) {
+    _regKvantilBakgrund = new Promise((resolve) => {
+      const klar = () => {
+        _regKvantilBakgrund = null;
+        _regKvantilAvbryt = null;
+        resolve();
+      };
+      const t = setTimeout(() => {
+        try {
+          if (!(_regKvantilMinne && _regKvantilMinne.nyckel === nyckel)) rakna();
+          const kort = document.getElementById("regression-card");
+          if (kort && kort.dataset.kvantilNyckel === nyckel && state.data.length && !iExportLage()) ritaRegressionskort();
+        } catch (e) {
+          rapporteraFel("kvantilregressionens intervall", e);
+        } finally {
+          klar();
+          visningNy();
+        }
+      }, 0);
+      _regKvantilAvbryt = () => {
+        clearTimeout(t);
+        klar();
+      };
+    });
+  }
+  return { results, diff, n: qr.n, nKv: qr.nKv, nMa: qr.nMa, kiB: REG_KVANTIL_KI_B, kiUtelamnad: "", kiVantar: true, nyckel };
+}
+function _regKvantilBootstrap(raw, modell, results, arKv2) {
+  return kvantilBootstrap(raw, modell, results, arKv2);
+}
+function _regKvantilFigur(resultat) {
+  const namn = { 0.1: "P10 (lägst betalda)", 0.5: "Median", 0.9: "P90 (högst betalda)" };
+  const pct = (v) => `${svTecken(v, 1)}${svPct(v, 1)}`;
+  const data = resultat.map((r) => ({
+    y: namn[r.tau] || `P${Math.round(r.tau * 100)}`,
+    x: +r.konPct.toFixed(2),
+    ...r.ki ? { fel: { lag: +r.ki.lag.toFixed(2), hog: +r.ki.hog.toFixed(2) } } : {}
+  }));
+  const kanter = data.flatMap((d) => d.fel ? [d.x, d.fel.lag, d.fel.hog] : [d.x]);
+  const lag = Math.min(0, ...kanter), hog = Math.max(0, ...kanter), luft = Math.max(0.5, (hog - lag) * 0.12);
+  const medKi = data.some((d) => d.fel);
+  const fras = modellFras({ ...forklaringsmodell(), yrkesgrupp: false });
+  return {
+    beskrivning: `Löneskillnaden i olika delar av lönefördelningen: vid P10, medianen och P90${fras ? `, efter kontroll för ${fras}` : ""}, som avstånd från nollinjen. Negativ skillnad betyder att kvinnor har lägre lön.` + (medKi ? " Strecket genom punkten är ett 95-procentigt bootstrap-konfidensintervall." : ""),
+    legend: false,
+    y: { skala: "band", ordning: data.map((d) => d.y) },
+    x: { skala: "linjar", titel: "Löneskillnad (%), negativt = kvinnor lägre", nollinje: true, doman: [lag - luft, hog + luft] },
+    hojd: 200,
+    lager: [
+      { marke: "intervall", riktning: "liggande", serie: "Avstånd från noll", farg: PALETT.serie[0], opacitet: 0.5, tjocklek: 3, data: data.map((d) => ({ y: d.y, lag: Math.min(0, d.x), hog: Math.max(0, d.x) })) },
+      // Liggande: punktens intervall (`fel`) ligger längs värdeaxeln x. Utan riktning lästes gränserna som
+      // kategorier på bandaxeln och skrevs ut som råa tal (U4, ADR-63).
+      {
+        marke: "punkt",
+        riktning: "liggande",
+        serie: "Löneskillnad",
+        farg: PALETT.serie[0],
+        storlek: 6,
+        etikettLage: "vanster",
+        data: data.map((d) => ({ ...d, etikett: pct(d.x) })),
+        tips: (d) => [[d.y], ["Löneskillnad", pct(d.x)], ...d.fel ? [["95 % KI (bootstrap)", `${pct(d.fel.lag)} till ${pct(d.fel.hog)}`]] : []]
+      }
+    ]
+  };
+}
+var _FM_ETIKETT = { bas: stor(T.niva.en), alder: "Ålder", yrkesgrupp: `${stor(T.enhet.en)} inom BAS` };
+var _FM_I_MENING = { bas: T.niva.en, alder: "ålder", yrkesgrupp: `${T.enhet.en} inom BAS` };
+function _fmTexter(m) {
+  const fras = modellFras(m);
+  const lista = (delar, skilj = " och ") => delar.length <= 1 ? delar.join("") : `${delar.slice(0, -1).join(", ")}${skilj}${delar[delar.length - 1]}`;
+  const forklarasAv = lista([...m.alder ? ["åldersfördelning"] : [], ...m.bas ? ["BAS-placering"] : [], ...m.yrkesgrupp ? [_FM_I_MENING.yrkesgrupp] : []]);
+  const samma = m.alder || m.bas ? `i ${lista([...m.alder ? ["samma ålder"] : [], ...m.bas ? [`samma ${T.niva.en}`] : [], ...m.yrkesgrupp ? [`samma ${T.enhet.en}`] : []])}` : `oavsett ålder och ${T.niva.en}`;
+  const motiv = `att kvinnor ${lista([...m.alder ? ["är yngre"] : [], ...m.bas ? [`arbetar i andra ${T.niva.fl}`] : [], ...m.yrkesgrupp ? [`har andra ${T.enhet.fl}`] : []], " eller ")}`;
+  const variabler = ["kön", ...m.alder ? ["ålder"] : [], ...m.bas ? [_FM_I_MENING.bas] : [], ...m.yrkesgrupp ? [_FM_I_MENING.yrkesgrupp] : []];
+  const antalOrd = ["", "en sak", "två saker", "tre saker", "fyra saker"][variabler.length];
+  const sista = sistaSteg(m);
+  return { fras, nar: fras ? `när ${fras} räknats bort` : "utan att något räknats bort", forklarasAv, samma, motiv, variabler, antalOrd, sista };
+}
+function _fmNoteringText(b) {
+  return bortvaltNotering(b).replace("ingår inte i siffrorna.", "ingår inte i siffrorna nedan.");
+}
+function ritaForklaringsmodellPanel(r) {
+  const wrap = document.getElementById("forklaringsmodell-panel");
+  if (!wrap) return;
+  if (!r || r.error) {
+    wrap.innerHTML = "";
+    return;
+  }
+  const visad = r.modellVarning ? r.modell : r.modellVald;
+  if (r.modellVarning && state.forklaringsmodell && (!state.forklaringsmodell.bas && !state.forklaringsmodell.alder)) {
+    const ny = { ...state.forklaringsmodell, bas: true, alder: true };
+    state.forklaringsmodell = forklaringsmodellArStandard(ny) ? null : ny;
+  }
+  const harYrke = r.tillfor.rader.some((x) => x.variabel === "yrkesgrupp");
+  const fmtGap = (v) => typeof v === "number" && isFinite(v) ? `${svTecken(v, 1)}${svPct(v, 1)}` : "–";
+  const kryss = (v, text, pa, { disabled = false, title = "" } = {}) => `<label class="fs-sm rad-mitt gap-6"><input type="checkbox" data-fm="${v}"${pa ? " checked" : ""}${disabled ? " disabled" : ""}${title ? ` title="${esc(title)}"` : ""}> ${esc(text)}</label>`;
+  const rader = r.tillfor.rader.map((x) => {
+    const bedomning = x.status !== "ok" ? "Gick inte att pröva" : x.variabel === "yrkesgrupp" ? x.tillforLite ? "Tillför lite (ingår inte i standard)" : "Tillför (ingår inte i standard)" : x.tillforLite ? "Tillför lite" : "Behövs";
+    return `<tr><td>${esc(_FM_ETIKETT[x.variabel])}</td>
+            <td class="t-tal">${x.status === "ok" ? `+${svTal(x.deltaR2pp, 1)} procentenheter` : "–"}</td>
+            <td class="t-tal ingen-radbrytning">${x.status === "ok" ? `${fmtGap(x.gapUtan)} till ${fmtGap(x.gapMed)}` : "–"}</td>
+            <td>${esc(bedomning)}</td></tr>`;
+  }).join("");
+  const tabort = r.tillfor.forslag.tabort.filter((v) => visad[v]);
+  const forslagHtml = tabort.length ? `<div class="bak-ok-bg rund-6 fs-sm lh-1_55 pad-10-12 marg-t-10"><strong>Förslag:</strong> ${tabort.map((v) => _FM_I_MENING[v]).join(" och ")} kan lämnas utanför. ${tabort.length === 1 ? stor(artikel(tabort[0] === "bas" ? T.niva : tabort[0] === "alder" ? { genus: "utrum" } : T.enhet, { bestamd: true })) : "De"} har kontrollerats och förklarar ${tabort.map((v) => svTal(r.tillfor.rader.find((x) => x.variabel === v).deltaR2pp, 1)).join(" respektive ")} procentenheter av lönespridningen.
+            <button type="button" class="btn btn-secondary btn-sm marg-l-8" data-fm-forslag="${tabort.join(",")}">Ta bort ${tabort.map((v) => _FM_I_MENING[v]).join(" och ")}</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-fm-behall>Behåll</button></div>` : `<p class="text-dampad-sm marg-t-10">${r.bortvalt.length ? "Det som är kvar i modellen tillför." : "Alla variabler tillför; fullmodellen behålls."}</p>`;
+  const yrkesKryss = harYrke ? kryss("yrkesgrupp", _FM_ETIKETT.yrkesgrupp, visad.yrkesgrupp) : `<span class="text-dampad-sm">${esc(termText("{Enhet.en} inom BAS kan inte väljas: lönefilen saknar {kod.en} och {namn.en}."))}</span>`;
+  const notering = r.bortvalt.length ? `<p class="text-dampad-sm lh-1_55 marg-t-8" data-fm-notering data-hjalptext>${r.bortvalt.map((b) => esc(_fmNoteringText(b))).join(" ")}</p>` : "";
+  behallFokus(wrap, () => {
+    wrap.innerHTML = `
+        <div class="card" role="region" aria-label="Förklaringsmodell">
+            <h3 class="marg-0-0-6">Förklaringsmodell
+                <span class="info-tip" data-tooltip="Vilka skillnader mellan kvinnor och män räknas bort innan löneskillnaden mäts? Fullmodellen (${T.niva.en} och ålder) är utgångsläge. Ta bort en variabel som tillför lite, så blir avsnittet enklare att läsa; den redovisas ändå som kontrollerad, också i rapporten.">${ikon("info", 14)}</span>
+            </h3>
+            <div class="rad-mitt gap-14 rad-bryt fs-sm">
+                <span>Kön +</span>
+                ${kryss("bas", _FM_ETIKETT.bas, visad.bas, visad.yrkesgrupp ? { disabled: true, title: `${_FM_ETIKETT.yrkesgrupp} förutsätter BAS` } : {})}
+                ${kryss("alder", "Ålder", visad.alder, harAlder() ? {} : { disabled: true, title: "Kräver ålder i lönefilen" })}
+                ${yrkesKryss}
+            </div>
+            ${r.modellVarning ? `<p class="k-mask-note" role="note">${esc(r.modellVarning)}</p>` : ""}
+            ${r.fellBackFromFull ? `<p class="k-mask-note" role="note">Den valda modellen kunde inte skattas (multikollinearitet); verktyget räknar på ${esc(r.modelDesc)}.</p>` : ""}
+            <table class="data-table st-09 marg-t-10">
+                ${antalRubrik(r.nKvAnalysed, r.nMaAnalysed, "Vad varje variabel tillför, räknat mot fullmodellen (ändras inte av valet)")}
+                <thead><tr><th>Variabel</th><th class="t-hoger" title="Hur mycket förklaringsgraden (R²) ökar när variabeln läggs till sist">Tillför i förklaringsgrad</th><th class="t-hoger" title="Löneskillnaden utan variabeln, sedan med variabeln">Flyttar skillnaden</th><th>Bedömning</th></tr></thead>
+                <tbody>${rader}</tbody>
+            </table>
+            <p class="text-dampad-xs marg-t-6">Under ${svTal(tillforGransPp(), 1)} procentenheter räknas som <em>tillför lite</em>. Förslaget är ett pedagogiskt råd om vad som är värt att visa, inte ett statistiskt test.</p>
+            ${forslagHtml}
+            <p class="rad-mitt gap-8 marg-t-10 fs-sm"><label for="fm-skal">Skäl utanför siffrorna (valfritt)</label>
+                <input type="text" id="fm-skal" class="form-select flex-1" maxlength="300" value="${esc(visad.skal || "")}" placeholder="t.ex. organisationen sätter inte lön efter ålder" autocomplete="off"></p>
+            <p class="k-mask-note" id="fm-skal-not" role="note" hidden></p>
+            ${notering}
+        </div>`;
+  });
+  wrap.onchange = (e) => {
+    const t = (
+      /** @type {HTMLElement} */
+      e.target
+    );
+    const inp = (
+      /** @type {HTMLInputElement} */
+      t
+    );
+    const nu = forklaringsmodell();
+    if (t.matches("input[data-fm]")) {
+      const v = String(t.dataset.fm);
+      const ny = { ...nu, [v]: inp.checked };
+      if (v === "yrkesgrupp" && inp.checked) ny.bas = true;
+      if (v === "bas" && !inp.checked) ny.yrkesgrupp = false;
+      sattForklaringsmodell(ny);
+    } else if (t.id === "fm-skal") {
+      const not = document.getElementById("fm-skal-not");
+      if (liknarPersonuppgift(inp.value)) {
+        inp.value = nu.skal || "";
+        if (not) {
+          not.textContent = "Skälet ser ut att innehålla ett personnummer och sparas inte. Skriv på gruppnivå.";
+          not.hidden = false;
+        }
+        return;
+      }
+      if (not) not.hidden = true;
+      sattForklaringsmodell({ ...nu, skal: inp.value.trim() }, { rita: false });
+      const reg = korOLSRegression();
+      ritaForklaringsmodellPanel(reg);
+      ritaBlinderOaxacaKort(reg);
+    }
+  };
+  wrap.onclick = (e) => {
+    const t = (
+      /** @type {HTMLElement} */
+      e.target.closest("[data-fm-forslag], [data-fm-behall]")
+    );
+    if (!t) return;
+    const nu = forklaringsmodell();
+    if (t.hasAttribute("data-fm-behall")) {
+      sattForklaringsmodell(nu);
+      return;
+    }
+    const ny = { ...nu };
+    String(t.getAttribute("data-fm-forslag")).split(",").forEach((v) => {
+      if (v) ny[v] = false;
+    });
+    if (!ny.bas) ny.yrkesgrupp = false;
+    sattForklaringsmodell(ny);
+  };
+}
+function ritaBlinderOaxacaKort(reg) {
+  const wrap = document.getElementById("blinder-oaxaca-card");
+  if (!wrap) return;
+  const modell = forklaringsmodell();
+  if (!modell.bas && !modell.alder) {
+    wrap.innerHTML = "";
+    return;
+  }
+  const r = korBlinderOaxaca();
+  if (!r) {
+    wrap.innerHTML = `<div class="card">
+            <h3 class="marg-0-0-8">Förklarad och oförklarad löneskillnad</h3>
+            <p class="farg-dampad fs-md marg-0">
+                För få observationer (kräver minst 50 personer totalt och ${statGolv()} av varje kön).${provaEnskiltText()}
+            </p>
+        </div>`;
+    return;
+  }
+  const fmtPct = (v) => (v >= 0 ? "+" : "") + svPct(v, 1);
+  const ragap = r.rawGapPct, forklarat = r.explainedPct, oforklarat = r.unexplainedPct;
+  const motsatt = r.andelForklarad != null && r.andelForklarad < 0 ? "den förklarade" : r.andelOforklarad != null && r.andelOforklarad < 0 ? "den oförklarade" : null;
+  const t = _fmTexter(r.modell);
+  const bortvalt = reg && !reg.error && Array.isArray(reg.bortvalt) ? reg.bortvalt : [];
+  const variabelText = [
+    ...r.modell.alder ? ["ålder"] : [],
+    ...r.modell.bas && !r.modell.yrkesgrupp ? [`en indikator per ${T.niva.en}, referens BAS ${esc(String(r.basRef))}`] : [],
+    ...r.modell.yrkesgrupp ? [`en indikator per ${T.enhet.en} inom BAS, referens ${esc(String(r.gruppRef))}`] : []
+  ].join(" och ");
+  const compLabel = { intercept: "Konstant (grundnivå)", age: "Ålder", bas: `${_FM_ETIKETT.bas} (alla indikatorer)`, yrke: `${_FM_ETIKETT.yrkesgrupp} (alla indikatorer; BAS ingår)` };
+  const compRows = Object.entries(r.componentsPct).map(([k, v]) => `
+        <tr>
+            <td><strong>${compLabel[k]}</strong></td>
+            <td class="t-tal">${fmtPct(v.q)}</td>
+            <td class="t-tal">${fmtPct(v.u)}</td>
+            <td class="farg-dampad tabelltal ta-hoger">${fmtPct(v.i)}</td>
+        </tr>`).join("");
+  wrap.innerHTML = `
+        <div class="card">
+            <h3 class="marg-0-0-6">Förklarad och oförklarad löneskillnad
+                <span class="info-tip" data-tooltip="Uppdelningen enligt Blinder (1973) och Oaxaca (1973). Delar upp den råa skillnaden i tre delar: hur mycket beror på att kvinnor och män har olika karakteristika (förklarat), och hur mycket beror på att samma egenskaper betalas olika (oförklarat — det statistiken inte kan förklara, inte ett mått på diskriminering).">${ikon("info", 14)}</span>
+            </h3>
+            <p class="text-dampad-sm lh-1_55 marg-0-0-14">
+                Den råa skillnaden i månadslön delas upp i den del som <em>förklaras</em> av strukturella skillnader
+                (${esc(t.fras)}) och den del som är <em>oförklarad</em> — det som <strong>inte</strong> kan
+                tillskrivas att kvinnor och män i organisationen skiljer sig i ${esc(t.forklarasAv)}.
+                Den oförklarade delen är det lönekartläggningen ska adressera.${bortvalt.length ? ` ${esc(bortvalt.map((b) => _fmNoteringText(b).replace(" nedan", " här")).join(" "))}` : ""}
+            </p>
+
+            <div class="rutnat gap-14 kolumner-3-lika marg-b-18">
+                <div class="bak-accent-yta rund-8 pad-14 ta-mitt">
+                    <div class="etikett-versal">Rå skillnad, kvinnor mot män</div>
+                    <div class="farg-accent-mork fs-nyckeltal fw-700 marg-t-4">${fmtPct(ragap)}</div>
+                    <div class="finstilt">n = ${kvinnorOchMan(r.nKv, r.nMa, " + ")}</div>
+                </div>
+                <div class="bak-ok-bg rund-8 pad-14 ta-mitt">
+                    <div class="etikett-versal">Förklarat av ${esc(t.fras)}, procentenheter</div>
+                    <div class="farg-ok fs-nyckeltal fw-700 marg-t-4">${svTal(Math.abs(forklarat), 1)}</div>
+                    ${r.andelForklarad != null ? `<div class="finstilt">≈ ${svPct(r.andelForklarad, 0)} av den råa skillnaden</div>` : ""}
+                </div>
+                <div class="bak-varning-bg rund-8 pad-14 ta-mitt">
+                    <div class="etikett-versal">Oförklarat, procentenheter</div>
+                    <div class="farg-varning fs-nyckeltal fw-700 marg-t-4">${svTal(Math.abs(oforklarat), 1)}</div>
+                    ${r.andelOforklarad != null ? `<div class="finstilt">≈ ${svPct(r.andelOforklarad, 0)} av den råa skillnaden</div>` : ""}
+                </div>
+            </div>
+
+            <p class="text-dampad-sm lh-1_55 marg-0-0-14">Den råa skillnaden räknas som i kortet ovan: kvinnors lön mot mäns, negativt när kvinnor ligger lägre; de två delarna är hur många procentenheter av det som förklaras respektive blir kvar${motsatt ? ` (${motsatt} delen drar här åt motsatt håll mot den råa skillnaden, så dess andel är negativ och den andra över 100 %)` : ""}. Den oförklarade delen här och huvudtalet ovan mäter samma skillnad med samma variabler (${variabelText}); de skiljer sig något eftersom uppdelningen skattar kvinnors och mäns lönesättning var för sig. (Metoden räknar internt mäns lön mot kvinnors; talen är omräknade.)</p>
+
+            <details open>
+                <summary class="farg-text pekare fw-600">Visa uppdelning per variabel</summary>
+                <div class="marg-t-10">
+                    <table class="data-table st-09">${antalRubrik(r.nKv, r.nMa)}
+                        <thead>
+                            <tr>
+                                <th>Variabel</th>
+                                <th class="t-hoger" title="Hur mycket av den råa skillnaden förklaras av att kvinnor och män har olika fördelning på just denna variabel">Förklarat (Q)</th>
+                                <th class="t-hoger" title="Hur mycket beror på att män och kvinnor får olika lön för samma värde på denna variabel">Koefficient-effekt (U)</th>
+                                <th class="t-hoger" title="Samspel: skillnad i fördelning × skillnad i avkastning. Räknas som oförklarat.">Samspel (I)</th>
+                            </tr>
+                        </thead>
+                        <tbody>${compRows}</tbody>
+                    </table>
+                    <p data-hjalptext class="text-dampad-xs lh-1_5 marg-10-0-0">
+                        <strong>Tolkning:</strong> Klassisk Blinder-Oaxaca-uppdelning. Q = skillnader i egenskaper (${esc(t.fras)}) värderade
+                        med kvinnornas lönesättning. U = skillnad i hur samma egenskaper betalas. I = samspel mellan de två.
+                        Förklarat = Q. Oförklarat = U + I.${r.modell.bas ? ` Raden ${r.modell.yrkesgrupp ? _FM_ETIKETT.yrkesgrupp : _FM_ETIKETT.bas} är summan över alla indikatorer; en grupp som
+                        bara finns hos ett kön hamnar i samspelet.` : ""}
+                    </p>
+                </div>
+            </details>
+
+            <div class="bak-varning-bg rund-4 fs-sm lh-1_55 marg-t-14 pad-10-12">
+                <strong>Vad betyder detta i samverkan?</strong><br>
+                Den <em>förklarade</em> delen (${svTal(Math.abs(forklarat), 1)} procentenheter) beror på att kvinnor och män
+                i organisationen skiljer sig i ${esc(t.forklarasAv)}. Den hänsyn man rimligt
+                kan ta är dessa strukturella skillnader. Den <em>oförklarade</em> delen (${svTal(Math.abs(oforklarat), 1)} procentenheter)
+                är vad lönekartläggningen ska <strong>analysera djupare</strong> — sakliga skäl
+                måste finnas dokumenterade för att motivera den.
+            </div>
+        </div>
+    `;
 }
 
 // src/lib/vymodell-alder-karriar.js
@@ -15385,7 +15954,7 @@ function ritaLivscykel(given) {
   let coachRubrik, coachText;
   if (coachKategori === "konstant") {
     coachRubrik = "Samma skillnad över karriären";
-    coachText = `Skillnaden ändras <strong>inte säkert</strong> med åldern (p<sub>kön×ålder</sub> ${pLika(result.kvAgePVal)}, p<sub>kön×ålder²</sub> ${pLika(result.kvAge2PVal)}). Förändringen i rutan bredvid är därför inte säkerställd. <strong>Att utforska:</strong> lägg kraften på de strukturella analyserna (${T.niva.fl}, likvärdigt arbete) snarare än på karriären.`;
+    coachText = `Skillnaden ändras <strong>inte säkert</strong> med åldern (p<sub>samspel</sub> ${pLika(result.samspelPVal)}, p<sub>kön×ålder</sub> ${pLika(result.kvAgePVal)}, p<sub>kön×ålder²</sub> ${pLika(result.kvAge2PVal)}). Förändringen i rutan bredvid är därför inte säkerställd. <strong>Att utforska:</strong> lägg kraften på de strukturella analyserna (${T.niva.fl}, likvärdigt arbete) snarare än på karriären.`;
   } else if (coachKategori === "växande") {
     coachRubrik = "Skillnaden växer med åldern";
     coachText = `Skillnaden är större i de högre åldrarna än i de lägre: kvinnors lön mot mäns ${result.gapDelta < 0 ? "sjunker" : "stiger"} med ${svTal(Math.abs(result.gapDelta), 1)} procentenheter mellan ${result.alderFran} och ${result.alderTill} år. Kurvorna är ett tvärsnitt och visar inte orsaken, men hypoteser att pröva är (1) <strong>föräldraledighet</strong> vars effekt samlas över karriären, (2) <strong>långsammare karriärväg</strong> för ${result.gapTill < 0 ? "kvinnor" : "män"} — färre steg till högre BAS, (3) <strong>lönerevisioner som slår olika</strong> år efter år. <strong>Att utforska:</strong> granska löneöversynernas utfall per kön i organisationens egna system (verktyget analyserar en kartläggning i taget), kontrollera befordringar per ${T.niva.en}, undersök om föräldralediga får samma lönelyft som heltidsarbetande.`;
@@ -15422,6 +15991,7 @@ function ritaLivscykel(given) {
             <div class="stat-box" title="Test av om skillnaden förändras med åldern (kön×ålder). Vid p ≥ 0,10 är förändringen inte säkerställd.">
                 <div class="stat-etikett fs-xs marg-0-0-4">Är förändringen säkerställd?</div>
                 <div class="livscykel-provning fs-sm lh-1_5">
+                    Gemensamt: p ${pLika(result.samspelPVal)}, ${sakerOrd(result.samspelPVal)}<br>
                     Linjär: p ${pLika(result.kvAgePVal)}, ${sakerOrd(result.kvAgePVal)}<br>
                     Kvadratisk: p ${pLika(result.kvAge2PVal)}, ${sakerOrd(result.kvAge2PVal)}
                 </div>
@@ -15690,349 +16260,6 @@ function _budgetOrdningNot(budget) {
 function _budgetEtikett() {
   return { bas: "Förklaras av BAS-placering", alder: "Förklaras av ålder", yrke: `Förklaras av ${T.enhet.en} inom BAS` };
 }
-function _ritaPerBasGapDiagram(perBas, bhQByBas) {
-  const el = document.getElementById("chart-perbas-gap");
-  if (!el) return;
-  const ok = (perBas || []).filter((p) => p.status === "ok" && isFinite(p.gapPct));
-  if (ok.length < 2) {
-    rensaFigur(el);
-    el.innerHTML = `<p class="text-dampad-sm marg-8-0">För få ${T.niva.fl} med tillräcklig könsbalans för ett diagram — se tabellen nedan.</p>`;
-    return;
-  }
-  ritaFigur(el, _perBasFigur(ok.slice().sort((a, b) => a.gapPct - b.gapPct), bhQByBas));
-}
-var _PERBAS_STATUS = [
-  { serie: "Säkerställt, minst 3 %", farg: "granska", symbol: "romb" },
-  { serie: "Säkerställt", farg: "varning", symbol: "kvadrat" },
-  { serie: "Inte säkerställt", farg: "neutral", symbol: "cirkel" }
-];
-function _perBasDoman(sorted) {
-  const lag = Math.min(0, ...sorted.map((p) => Math.min(p.ciLow, p.gapPct))), hog = Math.max(0, ...sorted.map((p) => Math.max(p.ciHigh, p.gapPct)));
-  const luft = Math.max(0.5, (hog - lag) * 0.06);
-  return [Math.floor((lag - luft) * 2) / 2, Math.ceil((hog + luft) * 2) / 2];
-}
-function _perBasFigur(sorted, bhQByBas) {
-  const status = (p) => _PERBAS_STATUS[{ titta: 0, dokumentera: 1 }[perBasNiva(p, (bhQByBas || {})[p.bas])] ?? 2];
-  const pkt = (p) => ({
-    y: "BAS " + p.bas,
-    x: +p.gapPct.toFixed(2),
-    fel: { lag: Math.min(p.ciLow, p.gapPct), hog: Math.max(p.ciHigh, p.gapPct) },
-    n: p.n,
-    kvN: p.kvN,
-    maN: p.maN,
-    bas: p.bas,
-    markering: markeringFor(p.bas)
-  });
-  const tips = (d) => [
-    [d.y],
-    ["Oförklarad skillnad", `${talformat(d.x, "tal2")} %`],
-    ["95 % KI", `${talformat(d.fel.lag, "pct", { enhet: false })} – ${talformat(d.fel.hog, "pct")}`],
-    ["Antal", `${d.n} (${d.kvN} kv / ${d.maN} mä)`]
-  ];
-  return {
-    beskrivning: `Oförklarad löneskillnad per ${T.niva.en} med 95 % konfidensintervall. Samma siffror finns i tabellen under diagrammet.`,
-    // Noll ska ligga INOM axeln med luft på båda sidor, så att nollinjen syns också när alla gap har samma tecken.
-    x: { skala: "linjar", titel: "Oförklarad skillnad (%), negativt = kvinnor lägre", nollinje: true, doman: _perBasDoman(sorted) },
-    urval: URVAL.bas,
-    y: { skala: "band", ordning: sorted.map((p) => "BAS " + p.bas) },
-    hojd: Math.max(170, 104 + sorted.length * 30),
-    lager: _PERBAS_STATUS.map((s) => ({
-      marke: "punkt",
-      riktning: "liggande",
-      symbol: s.symbol,
-      storlek: 6,
-      serie: s.serie,
-      farg: PALETT.semantic[s.farg],
-      data: sorted.filter((p) => status(p) === s).map(pkt),
-      tips
-    })).filter((l) => l.data.length)
-  };
-}
-var _REG_TRAPPSTEG = { [_RG_STEG_BAS]: stor(T.niva.en), "+ Ålder": "Ålder", [_RG_STEG_YRKE]: `${stor(T.enhet.en)} inom BAS` };
-function _regTrappaFigur(seqOk, yrkesSteg = null, fras = `ålder och ${T.niva.en}`) {
-  const forst = seqOk[0], sist = seqOk[seqOk.length - 1];
-  const yrke = yrkesSteg && yrkesSteg.status === "ok" && typeof yrkesSteg.gapPct === "number" ? yrkesSteg : null;
-  const pct = (v) => `${svTecken(v, 1)}${svPct(v, 1)}`;
-  const pp = (v) => `${svTecken(v, 1)}${svTal(v, 1)} procentenheter`;
-  const kategorier = ["Ojusterad skillnad", ...seqOk.slice(1).map((s) => _REG_TRAPPSTEG[s.name] || s.name.replace(/^\+ /, "")), "Oförklarad skillnad", ...yrke ? [_REG_TRAPPSTEG[_RG_STEG_YRKE]] : []];
-  const steg = seqOk.slice(1).map((s, i) => {
-    const fore = seqOk[i].gapPct, efter = s.gapPct;
-    return { x: kategorier[i + 1], lag: Math.min(fore, efter), hog: Math.max(fore, efter), fore, efter, andring: efter - fore };
-  });
-  const helhet = (x, v) => ({ x, lag: Math.min(+v.toFixed(2), 0), hog: Math.max(+v.toFixed(2), 0), varde: +v.toFixed(2) });
-  const niva = (x, v, fore = 0) => ({ x, y: +v.toFixed(2), etikett: pct(v), etikettLage: v < fore ? "under" : "over" });
-  const efterHuvudtalet = yrke ? ` Räknas också ${T.enhet.en} inom BAS bort blir ${pct(yrke.gapPct)} kvar; det steget ingår inte i huvudtalet.` : "";
-  const stegTips = (d) => [[d.x], ["Ändrar skillnaden med", pp(d.andring)], ["Skillnad före", pct(d.fore)], ["Skillnad efter", pct(d.efter)]];
-  return {
-    beskrivning: `Hur löneskillnaden förklaras steg för steg: först den ojusterade skillnaden ${pct(forst.gapPct)}, sedan ett steg för varje variabel som räknas in, och sist det oförklarade ${pct(sist.gapPct)} när ${fras} räknas in.${efterHuvudtalet} Negativ skillnad betyder att kvinnor har lägre lön. Samma tal står i förklaringsbudgeten.`,
-    hojd: 320,
-    x: { skala: "band", ordning: kategorier },
-    y: { skala: "linjar", titel: "Löneskillnad (%)", nollinje: true },
-    lager: [
-      {
-        marke: "intervall",
-        serie: "Ojusterad skillnad",
-        farg: PALETT.uppdelning.helhet,
-        tjocklek: 44,
-        data: [helhet("Ojusterad skillnad", forst.gapPct)],
-        tips: (d) => [[d.x], ["Löneskillnad", pct(d.varde)]]
-      },
-      { marke: "intervall", serie: "Förklaras av", farg: PALETT.uppdelning.struktur, tjocklek: 44, data: steg, tips: stegTips },
-      {
-        marke: "intervall",
-        serie: "Oförklarad skillnad",
-        farg: PALETT.uppdelning.lonesattning,
-        tjocklek: 44,
-        data: [helhet("Oförklarad skillnad", sist.gapPct)],
-        tips: (d) => [[d.x], ["Löneskillnad", pct(d.varde)]]
-      },
-      // Yrkesgruppssteget (ADR-46) efter huvudtalet, ljusare: det ingår inte i huvudtalet.
-      ...yrke ? [{
-        marke: "intervall",
-        serie: "Utöver huvudtalet",
-        farg: PALETT.uppdelning.strukturLjus,
-        tjocklek: 44,
-        data: [{ x: _REG_TRAPPSTEG[_RG_STEG_YRKE], lag: Math.min(sist.gapPct, yrke.gapPct), hog: Math.max(sist.gapPct, yrke.gapPct), fore: sist.gapPct, efter: yrke.gapPct, andring: yrke.gapPct - sist.gapPct }],
-        tips: (d) => [[d.x], ["Ändrar skillnaden med", pp(d.andring)], ["Skillnad före", pct(d.fore)], [`Kvar efter ${T.enhet.bf}`, pct(d.efter)], ["Ingår inte i huvudtalet", ""]]
-      }] : [],
-      // Nivån efter varje steg, med sitt värde: ett streck och en etikett.
-      {
-        marke: "punkt",
-        symbol: "streck",
-        serie: "Skillnad efter steget",
-        legend: false,
-        farg: PALETT.semantic.mork,
-        storlek: 11,
-        data: [
-          niva("Ojusterad skillnad", forst.gapPct),
-          ...seqOk.slice(1).map((s, i) => niva(kategorier[i + 1], s.gapPct, seqOk[i].gapPct)),
-          niva("Oförklarad skillnad", sist.gapPct),
-          ...yrke ? [niva(_REG_TRAPPSTEG[_RG_STEG_YRKE], yrke.gapPct, sist.gapPct)] : []
-        ]
-      }
-    ]
-  };
-}
-var _regKvantilSenast = null;
-var REG_KVANTIL_KI_B = osakerhetKonstanter().KVANTIL_KI_B, REG_KVANTIL_KI_MAX_N = osakerhetKonstanter().KVANTIL_KI_MAX_N;
-var _regKvantilMinne = null;
-var _regKvantilBakgrund = null;
-var _regKvantilAvbryt = null;
-function _regKvantilKlar() {
-  return _regKvantilBakgrund || Promise.resolve();
-}
-function regKvantilSlapp() {
-  _regKvantilAvbryt?.();
-  _regKvantilSenast = null;
-  _regKvantilMinne = null;
-}
-function _regKvantilBerakna({ direkt = false } = {}) {
-  const qr = korKvantilregressionAllaTau();
-  if (!qr) return null;
-  const results = qr.results.map((r) => ({ ...r, ki: null }));
-  const diff = { varde: qr.diffP90P10, ki: null };
-  if (qr.n > REG_KVANTIL_KI_MAX_N) {
-    return { results, diff, n: qr.n, nKv: qr.nKv, nMa: qr.nMa, kiB: 0, kiUtelamnad: `Konfidensintervallet räknas inte vid fler än ${svTal(REG_KVANTIL_KI_MAX_N, 0)} personer (tiden för ${REG_KVANTIL_KI_B} omsamplingar).` };
-  }
-  const modell = forklaringsmodell();
-  const raw = kvantilDesign(hamtaData(), modell).rader;
-  const arKv2 = arKvinna;
-  const nyckel = `${froAvTal(raw.filter(arKv2).map((d) => d.lon), raw.filter((d) => !arKv2(d)).map((d) => d.lon), raw.map((d) => d.alder || 0))}|${raw.length}|${qr.kolumner.join(",")}|${results.map((r) => r.konPct).join(",")}`;
-  if (_regKvantilMinne && _regKvantilMinne.nyckel === nyckel) return _regKvantilMinne.ut;
-  const rakna = () => {
-    const ut = _regKvantilBootstrap(raw, modell, results.map((r) => ({ ...r })), arKv2);
-    _regKvantilMinne = { nyckel, ut: { ...ut, kiUtelamnad: "", diff: { varde: diff.varde, ki: ut.diffKi }, n: qr.n, nKv: qr.nKv, nMa: qr.nMa } };
-    return _regKvantilMinne.ut;
-  };
-  if (direkt) return rakna();
-  if (!_regKvantilBakgrund) {
-    _regKvantilBakgrund = new Promise((resolve) => {
-      const klar = () => {
-        _regKvantilBakgrund = null;
-        _regKvantilAvbryt = null;
-        resolve();
-      };
-      const t = setTimeout(() => {
-        try {
-          if (!(_regKvantilMinne && _regKvantilMinne.nyckel === nyckel)) rakna();
-          const kort = document.getElementById("regression-card");
-          if (kort && kort.dataset.kvantilNyckel === nyckel && state.data.length && !iExportLage()) ritaRegressionskort();
-        } catch (e) {
-          rapporteraFel("kvantilregressionens intervall", e);
-        } finally {
-          klar();
-          visningNy();
-        }
-      }, 0);
-      _regKvantilAvbryt = () => {
-        clearTimeout(t);
-        klar();
-      };
-    });
-  }
-  return { results, diff, n: qr.n, nKv: qr.nKv, nMa: qr.nMa, kiB: REG_KVANTIL_KI_B, kiUtelamnad: "", kiVantar: true, nyckel };
-}
-function _regKvantilBootstrap(raw, modell, results, arKv2) {
-  return kvantilBootstrap(raw, modell, results, arKv2);
-}
-function _regKvantilFigur(resultat) {
-  const namn = { 0.1: "P10 (lägst betalda)", 0.5: "Median", 0.9: "P90 (högst betalda)" };
-  const pct = (v) => `${svTecken(v, 1)}${svPct(v, 1)}`;
-  const data = resultat.map((r) => ({
-    y: namn[r.tau] || `P${Math.round(r.tau * 100)}`,
-    x: +r.konPct.toFixed(2),
-    ...r.ki ? { fel: { lag: +r.ki.lag.toFixed(2), hog: +r.ki.hog.toFixed(2) } } : {}
-  }));
-  const kanter = data.flatMap((d) => d.fel ? [d.x, d.fel.lag, d.fel.hog] : [d.x]);
-  const lag = Math.min(0, ...kanter), hog = Math.max(0, ...kanter), luft = Math.max(0.5, (hog - lag) * 0.12);
-  const medKi = data.some((d) => d.fel);
-  const fras = modellFras({ ...forklaringsmodell(), yrkesgrupp: false });
-  return {
-    beskrivning: `Löneskillnaden i olika delar av lönefördelningen: vid P10, medianen och P90${fras ? `, efter kontroll för ${fras}` : ""}, som avstånd från nollinjen. Negativ skillnad betyder att kvinnor har lägre lön.` + (medKi ? " Strecket genom punkten är ett 95-procentigt bootstrap-konfidensintervall." : ""),
-    legend: false,
-    y: { skala: "band", ordning: data.map((d) => d.y) },
-    x: { skala: "linjar", titel: "Löneskillnad (%), negativt = kvinnor lägre", nollinje: true, doman: [lag - luft, hog + luft] },
-    hojd: 200,
-    lager: [
-      { marke: "intervall", riktning: "liggande", serie: "Avstånd från noll", farg: PALETT.serie[0], opacitet: 0.5, tjocklek: 3, data: data.map((d) => ({ y: d.y, lag: Math.min(0, d.x), hog: Math.max(0, d.x) })) },
-      // Liggande: punktens intervall (`fel`) ligger längs värdeaxeln x. Utan riktning lästes gränserna som
-      // kategorier på bandaxeln och skrevs ut som råa tal (U4, ADR-63).
-      {
-        marke: "punkt",
-        riktning: "liggande",
-        serie: "Löneskillnad",
-        farg: PALETT.serie[0],
-        storlek: 6,
-        etikettLage: "vanster",
-        data: data.map((d) => ({ ...d, etikett: pct(d.x) })),
-        tips: (d) => [[d.y], ["Löneskillnad", pct(d.x)], ...d.fel ? [["95 % KI (bootstrap)", `${pct(d.fel.lag)} till ${pct(d.fel.hog)}`]] : []]
-      }
-    ]
-  };
-}
-var _FM_ETIKETT = { bas: stor(T.niva.en), alder: "Ålder", yrkesgrupp: `${stor(T.enhet.en)} inom BAS` };
-var _FM_I_MENING = { bas: T.niva.en, alder: "ålder", yrkesgrupp: `${T.enhet.en} inom BAS` };
-function _fmTexter(m) {
-  const fras = modellFras(m);
-  const lista = (delar, skilj = " och ") => delar.length <= 1 ? delar.join("") : `${delar.slice(0, -1).join(", ")}${skilj}${delar[delar.length - 1]}`;
-  const forklarasAv = lista([...m.alder ? ["åldersfördelning"] : [], ...m.bas ? ["BAS-placering"] : [], ...m.yrkesgrupp ? [_FM_I_MENING.yrkesgrupp] : []]);
-  const samma = m.alder || m.bas ? `i ${lista([...m.alder ? ["samma ålder"] : [], ...m.bas ? [`samma ${T.niva.en}`] : [], ...m.yrkesgrupp ? [`samma ${T.enhet.en}`] : []])}` : `oavsett ålder och ${T.niva.en}`;
-  const motiv = `att kvinnor ${lista([...m.alder ? ["är yngre"] : [], ...m.bas ? [`arbetar i andra ${T.niva.fl}`] : [], ...m.yrkesgrupp ? [`har andra ${T.enhet.fl}`] : []], " eller ")}`;
-  const variabler = ["kön", ...m.alder ? ["ålder"] : [], ...m.bas ? [_FM_I_MENING.bas] : [], ...m.yrkesgrupp ? [_FM_I_MENING.yrkesgrupp] : []];
-  const antalOrd = ["", "en sak", "två saker", "tre saker", "fyra saker"][variabler.length];
-  const sista = sistaSteg(m);
-  return { fras, nar: fras ? `när ${fras} räknats bort` : "utan att något räknats bort", forklarasAv, samma, motiv, variabler, antalOrd, sista };
-}
-function _fmNoteringText(b) {
-  return bortvaltNotering(b).replace("ingår inte i siffrorna.", "ingår inte i siffrorna nedan.");
-}
-function ritaForklaringsmodellPanel(r) {
-  const wrap = document.getElementById("forklaringsmodell-panel");
-  if (!wrap) return;
-  if (!r || r.error) {
-    wrap.innerHTML = "";
-    return;
-  }
-  const visad = r.modellVarning ? r.modell : r.modellVald;
-  if (r.modellVarning && state.forklaringsmodell && (!state.forklaringsmodell.bas && !state.forklaringsmodell.alder)) {
-    const ny = { ...state.forklaringsmodell, bas: true, alder: true };
-    state.forklaringsmodell = forklaringsmodellArStandard(ny) ? null : ny;
-  }
-  const harYrke = r.tillfor.rader.some((x) => x.variabel === "yrkesgrupp");
-  const fmtGap = (v) => typeof v === "number" && isFinite(v) ? `${svTecken(v, 1)}${svPct(v, 1)}` : "–";
-  const kryss = (v, text, pa, { disabled = false, title = "" } = {}) => `<label class="fs-sm rad-mitt gap-6"><input type="checkbox" data-fm="${v}"${pa ? " checked" : ""}${disabled ? " disabled" : ""}${title ? ` title="${esc(title)}"` : ""}> ${esc(text)}</label>`;
-  const rader = r.tillfor.rader.map((x) => {
-    const bedomning = x.status !== "ok" ? "Gick inte att pröva" : x.variabel === "yrkesgrupp" ? x.tillforLite ? "Tillför lite (ingår inte i standard)" : "Tillför (ingår inte i standard)" : x.tillforLite ? "Tillför lite" : "Behövs";
-    return `<tr><td>${esc(_FM_ETIKETT[x.variabel])}</td>
-            <td class="t-tal">${x.status === "ok" ? `+${svTal(x.deltaR2pp, 1)} procentenheter` : "–"}</td>
-            <td class="t-tal ingen-radbrytning">${x.status === "ok" ? `${fmtGap(x.gapUtan)} till ${fmtGap(x.gapMed)}` : "–"}</td>
-            <td>${esc(bedomning)}</td></tr>`;
-  }).join("");
-  const tabort = r.tillfor.forslag.tabort.filter((v) => visad[v]);
-  const forslagHtml = tabort.length ? `<div class="bak-ok-bg rund-6 fs-sm lh-1_55 pad-10-12 marg-t-10"><strong>Förslag:</strong> ${tabort.map((v) => _FM_I_MENING[v]).join(" och ")} kan lämnas utanför. ${tabort.length === 1 ? stor(artikel(tabort[0] === "bas" ? T.niva : tabort[0] === "alder" ? { genus: "utrum" } : T.enhet, { bestamd: true })) : "De"} har kontrollerats och förklarar ${tabort.map((v) => svTal(r.tillfor.rader.find((x) => x.variabel === v).deltaR2pp, 1)).join(" respektive ")} procentenheter av lönespridningen.
-            <button type="button" class="btn btn-secondary btn-sm marg-l-8" data-fm-forslag="${tabort.join(",")}">Ta bort ${tabort.map((v) => _FM_I_MENING[v]).join(" och ")}</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-fm-behall>Behåll</button></div>` : `<p class="text-dampad-sm marg-t-10">${r.bortvalt.length ? "Det som är kvar i modellen tillför." : "Alla variabler tillför; fullmodellen behålls."}</p>`;
-  const yrkesKryss = harYrke ? kryss("yrkesgrupp", _FM_ETIKETT.yrkesgrupp, visad.yrkesgrupp) : `<span class="text-dampad-sm">${esc(termText("{Enhet.en} inom BAS kan inte väljas: lönefilen saknar {kod.en} och {namn.en}."))}</span>`;
-  const notering = r.bortvalt.length ? `<p class="text-dampad-sm lh-1_55 marg-t-8" data-fm-notering data-hjalptext>${r.bortvalt.map((b) => esc(_fmNoteringText(b))).join(" ")}</p>` : "";
-  behallFokus(wrap, () => {
-    wrap.innerHTML = `
-        <div class="card" role="region" aria-label="Förklaringsmodell">
-            <h3 class="marg-0-0-6">Förklaringsmodell
-                <span class="info-tip" data-tooltip="Vilka skillnader mellan kvinnor och män räknas bort innan löneskillnaden mäts? Fullmodellen (${T.niva.en} och ålder) är utgångsläge. Ta bort en variabel som tillför lite, så blir avsnittet enklare att läsa; den redovisas ändå som kontrollerad, också i rapporten.">${ikon("info", 14)}</span>
-            </h3>
-            <div class="rad-mitt gap-14 rad-bryt fs-sm">
-                <span>Kön +</span>
-                ${kryss("bas", _FM_ETIKETT.bas, visad.bas, visad.yrkesgrupp ? { disabled: true, title: `${_FM_ETIKETT.yrkesgrupp} förutsätter BAS` } : {})}
-                ${kryss("alder", "Ålder", visad.alder, harAlder() ? {} : { disabled: true, title: "Kräver ålder i lönefilen" })}
-                ${yrkesKryss}
-            </div>
-            ${r.modellVarning ? `<p class="k-mask-note" role="note">${esc(r.modellVarning)}</p>` : ""}
-            ${r.fellBackFromFull ? `<p class="k-mask-note" role="note">Den valda modellen kunde inte skattas (multikollinearitet); verktyget räknar på ${esc(r.modelDesc)}.</p>` : ""}
-            <table class="data-table st-09 marg-t-10">
-                ${antalRubrik(r.nKvAnalysed, r.nMaAnalysed, "Vad varje variabel tillför, räknat mot fullmodellen (ändras inte av valet)")}
-                <thead><tr><th>Variabel</th><th class="t-hoger" title="Hur mycket förklaringsgraden (R²) ökar när variabeln läggs till sist">Tillför i förklaringsgrad</th><th class="t-hoger" title="Löneskillnaden utan variabeln, sedan med variabeln">Flyttar skillnaden</th><th>Bedömning</th></tr></thead>
-                <tbody>${rader}</tbody>
-            </table>
-            <p class="text-dampad-xs marg-t-6">Under ${svTal(tillforGransPp(), 1)} procentenheter räknas som <em>tillför lite</em>. Förslaget är ett pedagogiskt råd om vad som är värt att visa, inte ett statistiskt test.</p>
-            ${forslagHtml}
-            <p class="rad-mitt gap-8 marg-t-10 fs-sm"><label for="fm-skal">Skäl utanför siffrorna (valfritt)</label>
-                <input type="text" id="fm-skal" class="form-select flex-1" maxlength="300" value="${esc(visad.skal || "")}" placeholder="t.ex. organisationen sätter inte lön efter ålder" autocomplete="off"></p>
-            <p class="k-mask-note" id="fm-skal-not" role="note" hidden></p>
-            ${notering}
-        </div>`;
-  });
-  wrap.onchange = (e) => {
-    const t = (
-      /** @type {HTMLElement} */
-      e.target
-    );
-    const inp = (
-      /** @type {HTMLInputElement} */
-      t
-    );
-    const nu = forklaringsmodell();
-    if (t.matches("input[data-fm]")) {
-      const v = String(t.dataset.fm);
-      const ny = { ...nu, [v]: inp.checked };
-      if (v === "yrkesgrupp" && inp.checked) ny.bas = true;
-      if (v === "bas" && !inp.checked) ny.yrkesgrupp = false;
-      sattForklaringsmodell(ny);
-    } else if (t.id === "fm-skal") {
-      const not = document.getElementById("fm-skal-not");
-      if (liknarPersonuppgift(inp.value)) {
-        inp.value = nu.skal || "";
-        if (not) {
-          not.textContent = "Skälet ser ut att innehålla ett personnummer och sparas inte. Skriv på gruppnivå.";
-          not.hidden = false;
-        }
-        return;
-      }
-      if (not) not.hidden = true;
-      sattForklaringsmodell({ ...nu, skal: inp.value.trim() }, { rita: false });
-      const reg = korOLSRegression();
-      ritaForklaringsmodellPanel(reg);
-      ritaBlinderOaxacaKort(reg);
-    }
-  };
-  wrap.onclick = (e) => {
-    const t = (
-      /** @type {HTMLElement} */
-      e.target.closest("[data-fm-forslag], [data-fm-behall]")
-    );
-    if (!t) return;
-    const nu = forklaringsmodell();
-    if (t.hasAttribute("data-fm-behall")) {
-      sattForklaringsmodell(nu);
-      return;
-    }
-    const ny = { ...nu };
-    String(t.getAttribute("data-fm-forslag")).split(",").forEach((v) => {
-      if (v) ny[v] = false;
-    });
-    if (!ny.bas) ny.yrkesgrupp = false;
-    sattForklaringsmodell(ny);
-  };
-}
 function ritaRegressionskort() {
   const wrap = document.getElementById("regression-card");
   if (!wrap) return;
@@ -16134,7 +16361,7 @@ function ritaRegressionskort() {
   }
   const yrkesStegKvar = (budget2) => vm.budgetMedYrke ? ` Räknas också ${T.enhet.en} inom BAS bort blir ${svPct(budget2.remainingShare, 0)} kvar (steget ${stegEtikett(_RG_STEG_YRKE)}, som inte ingår i huvudtalet).` : "";
   const explainedRowHtml = (budget2) => stegUt.explainedShare !== null ? `<div class="bak-info-bg rund-4 fs-sm lh-1_55 marg-t-10 pad-10-14">
-            <strong>Slutsats:</strong> ${stegUt.explainedShare < 0 ? `${esc(fmT.forklarasAv)} förklarar inget av den råa löneskillnaden: när ${fmT.variabler.length > 2 ? "de" : "den"} räknas bort blir skillnaden större, <strong>${svPct(100 - stegUt.explainedShare, 0)}</strong> av den råa, och det är huvudtalets oförklarade skillnad.` : `${esc(fmT.forklarasAv)} förklarar ${svPct(stegUt.explainedShare, 0)} av den råa löneskillnaden; <strong>${svPct(100 - stegUt.explainedShare, 0)}</strong> blir kvar som huvudtalets oförklarade skillnad.`}${yrkesStegKvar(budget2)} Det oförklarade är det som <em>inte</em> kan tillskrivas ${fmT.variabler.length > 2 ? "dessa faktorer" : "den faktorn"} och som lönekartläggningen ska granska närmare.
+            <strong>Slutsats:</strong> ${stegUt.explainedShare < 0 ? `${esc(fmT.forklarasAv)} förklarar inget av den råa löneskillnaden: när ${fmT.variabler.length > 2 ? "de" : "den"} räknas bort blir skillnaden större, <strong>${svPct(100 - stegUt.explainedShare, 0)}</strong> av den råa, och det är huvudtalets oförklarade skillnad.` : stegUt.explainedShare > 100 ? `${esc(fmT.forklarasAv)} förklarar hela den råa löneskillnaden (<strong>${svPct(stegUt.explainedShare, 0)}</strong>) och vänder tecknet på den kvarstående skillnaden (<strong>${svPct(stegUt.explainedShare - 100, 0)}</strong> av den råa åt motsatt håll).` : `${esc(fmT.forklarasAv)} förklarar ${svPct(stegUt.explainedShare, 0)} av den råa löneskillnaden; <strong>${svPct(100 - stegUt.explainedShare, 0)}</strong> blir kvar som huvudtalets oförklarade skillnad.`}${yrkesStegKvar(budget2)} Det oförklarade är det som <em>inte</em> kan tillskrivas ${fmT.variabler.length > 2 ? "dessa faktorer" : "den faktorn"} och som lönekartläggningen ska granska närmare.
            </div>` : "";
   const krFmt = (v) => svKr(v);
   const { konOk, kronor: kr2, andelAvLonesumma } = vm;
@@ -16345,9 +16572,9 @@ function ritaRegressionskort() {
             ${(() => {
     const qr = _regKvantilBerakna();
     const kv = kvantilVymodell(qr);
-    _regKvantilSenast = null;
+    _sattRegKvantilSenast(null);
     if (!qr || !kv.visas) return "";
-    _regKvantilSenast = kv.giltiga;
+    _sattRegKvantilSenast(kv.giltiga);
     const { p10, p50, p90 } = kv;
     const pctTecken = (v) => `${svTecken(v, 1)}${svPct(v, 1)}`;
     const peTecken = (v) => `${svTecken(v, 1)}${svTal(v, 1)}`;
@@ -16474,7 +16701,7 @@ function ritaRegressionskort() {
   const trappa = document.getElementById("chart-reg-trappa");
   if (trappa) ritaFigur(trappa, _regTrappaFigur(seqOk, yrkeVisas ? r.yrkesSteg : null, fmT.fras));
   const kvantil2 = document.getElementById("chart-reg-kvantil");
-  if (kvantil2 && _regKvantilSenast) ritaFigur(kvantil2, _regKvantilFigur(_regKvantilSenast));
+  if (kvantil2 && _hamtaRegKvantilSenast()) ritaFigur(kvantil2, _regKvantilFigur(_hamtaRegKvantilSenast()));
   const statsToggle = document.getElementById("perbas-show-stats");
   const perBasTable = document.getElementById("perbas-table");
   if (statsToggle && perBasTable) {
@@ -16496,108 +16723,6 @@ function ritaRegressionskort() {
     });
   });
   return r;
-}
-function ritaBlinderOaxacaKort(reg) {
-  const wrap = document.getElementById("blinder-oaxaca-card");
-  if (!wrap) return;
-  const modell = forklaringsmodell();
-  if (!modell.bas && !modell.alder) {
-    wrap.innerHTML = "";
-    return;
-  }
-  const r = korBlinderOaxaca();
-  if (!r) {
-    wrap.innerHTML = `<div class="card">
-            <h3 class="marg-0-0-8">Förklarad och oförklarad löneskillnad</h3>
-            <p class="farg-dampad fs-md marg-0">
-                För få observationer (kräver minst 50 personer totalt och ${statGolv()} av varje kön).${provaEnskiltText()}
-            </p>
-        </div>`;
-    return;
-  }
-  const fmtPct = (v) => (v >= 0 ? "+" : "") + svPct(v, 1);
-  const ragap = r.rawGapPct, forklarat = r.explainedPct, oforklarat = r.unexplainedPct;
-  const motsatt = r.andelForklarad < 0 ? "den förklarade" : r.andelOforklarad < 0 ? "den oförklarade" : null;
-  const t = _fmTexter(r.modell);
-  const bortvalt = reg && !reg.error && Array.isArray(reg.bortvalt) ? reg.bortvalt : [];
-  const variabelText = [
-    ...r.modell.alder ? ["ålder"] : [],
-    ...r.modell.bas && !r.modell.yrkesgrupp ? [`en indikator per ${T.niva.en}, referens BAS ${esc(String(r.basRef))}`] : [],
-    ...r.modell.yrkesgrupp ? [`en indikator per ${T.enhet.en} inom BAS, referens ${esc(String(r.gruppRef))}`] : []
-  ].join(" och ");
-  const compLabel = { intercept: "Konstant (grundnivå)", age: "Ålder", bas: `${_FM_ETIKETT.bas} (alla indikatorer)`, yrke: `${_FM_ETIKETT.yrkesgrupp} (alla indikatorer; BAS ingår)` };
-  const compRows = Object.entries(r.componentsPct).map(([k, v]) => `
-        <tr>
-            <td><strong>${compLabel[k]}</strong></td>
-            <td class="t-tal">${fmtPct(v.q)}</td>
-            <td class="t-tal">${fmtPct(v.u)}</td>
-            <td class="farg-dampad tabelltal ta-hoger">${fmtPct(v.i)}</td>
-        </tr>`).join("");
-  wrap.innerHTML = `
-        <div class="card">
-            <h3 class="marg-0-0-6">Förklarad och oförklarad löneskillnad
-                <span class="info-tip" data-tooltip="Uppdelningen enligt Blinder (1973) och Oaxaca (1973). Delar upp den råa skillnaden i tre delar: hur mycket beror på att kvinnor och män har olika karakteristika (förklarat), och hur mycket beror på att samma egenskaper betalas olika (oförklarat — det statistiken inte kan förklara, inte ett mått på diskriminering).">${ikon("info", 14)}</span>
-            </h3>
-            <p class="text-dampad-sm lh-1_55 marg-0-0-14">
-                Den råa skillnaden i månadslön delas upp i den del som <em>förklaras</em> av strukturella skillnader
-                (${esc(t.fras)}) och den del som är <em>oförklarad</em> — det som <strong>inte</strong> kan
-                tillskrivas att kvinnor och män i organisationen skiljer sig i ${esc(t.forklarasAv)}.
-                Den oförklarade delen är det lönekartläggningen ska adressera.${bortvalt.length ? ` ${esc(bortvalt.map((b) => _fmNoteringText(b).replace(" nedan", " här")).join(" "))}` : ""}
-            </p>
-
-            <div class="rutnat gap-14 kolumner-3-lika marg-b-18">
-                <div class="bak-accent-yta rund-8 pad-14 ta-mitt">
-                    <div class="etikett-versal">Rå skillnad, kvinnor mot män</div>
-                    <div class="farg-accent-mork fs-nyckeltal fw-700 marg-t-4">${fmtPct(ragap)}</div>
-                    <div class="finstilt">n = ${kvinnorOchMan(r.nKv, r.nMa, " + ")}</div>
-                </div>
-                <div class="bak-ok-bg rund-8 pad-14 ta-mitt">
-                    <div class="etikett-versal">Förklarat av ${esc(t.fras)}, procentenheter</div>
-                    <div class="farg-ok fs-nyckeltal fw-700 marg-t-4">${svTal(Math.abs(forklarat), 1)}</div>
-                    <div class="finstilt">≈ ${svPct(r.andelForklarad, 0)} av den råa skillnaden</div>
-                </div>
-                <div class="bak-varning-bg rund-8 pad-14 ta-mitt">
-                    <div class="etikett-versal">Oförklarat, procentenheter</div>
-                    <div class="farg-varning fs-nyckeltal fw-700 marg-t-4">${svTal(Math.abs(oforklarat), 1)}</div>
-                    <div class="finstilt">≈ ${svPct(r.andelOforklarad, 0)} av den råa skillnaden</div>
-                </div>
-            </div>
-
-            <p class="text-dampad-sm lh-1_55 marg-0-0-14">Den råa skillnaden räknas som i kortet ovan: kvinnors lön mot mäns, negativt när kvinnor ligger lägre; de två delarna är hur många procentenheter av det som förklaras respektive blir kvar${motsatt ? ` (${motsatt} delen drar här åt motsatt håll mot den råa skillnaden, så dess andel är negativ och den andra över 100 %)` : ""}. Den oförklarade delen här och huvudtalet ovan mäter samma skillnad med samma variabler (${variabelText}); de skiljer sig något eftersom uppdelningen skattar kvinnors och mäns lönesättning var för sig. (Metoden räknar internt mäns lön mot kvinnors; talen är omräknade.)</p>
-
-            <details open>
-                <summary class="farg-text pekare fw-600">Visa uppdelning per variabel</summary>
-                <div class="marg-t-10">
-                    <table class="data-table st-09">${antalRubrik(r.nKv, r.nMa)}
-                        <thead>
-                            <tr>
-                                <th>Variabel</th>
-                                <th class="t-hoger" title="Hur mycket av den råa skillnaden förklaras av att kvinnor och män har olika fördelning på just denna variabel">Förklarat (Q)</th>
-                                <th class="t-hoger" title="Hur mycket beror på att män och kvinnor får olika lön för samma värde på denna variabel">Koefficient-effekt (U)</th>
-                                <th class="t-hoger" title="Samspel: skillnad i fördelning × skillnad i avkastning. Räknas som oförklarat.">Samspel (I)</th>
-                            </tr>
-                        </thead>
-                        <tbody>${compRows}</tbody>
-                    </table>
-                    <p data-hjalptext class="text-dampad-xs lh-1_5 marg-10-0-0">
-                        <strong>Tolkning:</strong> Klassisk Blinder-Oaxaca-uppdelning. Q = skillnader i egenskaper (${esc(t.fras)}) värderade
-                        med kvinnornas lönesättning. U = skillnad i hur samma egenskaper betalas. I = samspel mellan de två.
-                        Förklarat = Q. Oförklarat = U + I.${r.modell.bas ? ` Raden ${r.modell.yrkesgrupp ? _FM_ETIKETT.yrkesgrupp : _FM_ETIKETT.bas} är summan över alla indikatorer; en grupp som
-                        bara finns hos ett kön hamnar i samspelet.` : ""}
-                    </p>
-                </div>
-            </details>
-
-            <div class="bak-varning-bg rund-4 fs-sm lh-1_55 marg-t-14 pad-10-12">
-                <strong>Vad betyder detta i samverkan?</strong><br>
-                Den <em>förklarade</em> delen (${svTal(Math.abs(forklarat), 1)} procentenheter) beror på att kvinnor och män
-                i organisationen skiljer sig i ${esc(t.forklarasAv)}. Den hänsyn man rimligt
-                kan ta är dessa strukturella skillnader. Den <em>oförklarade</em> delen (${svTal(Math.abs(oforklarat), 1)} procentenheter)
-                är vad lönekartläggningen ska <strong>analysera djupare</strong> — sakliga skäl
-                måste finnas dokumenterade för att motivera den.
-            </div>
-        </div>
-    `;
 }
 
 // src/app/36-loneoversyn.js
@@ -17946,7 +18071,7 @@ function jamforArsbokslut(forra, nu) {
   const kGrans = Math.max(forra.k, nu.k), sammaK = forra.k === nu.k;
   forra = bokslutMedGrans(forra, kGrans);
   nu = bokslutMedGrans(nu, kGrans);
-  const ejJamforbara = forra.grupper.some((g) => !g.bas) && nu.grupper.some((g) => g.bas);
+  const ejJamforbara = forra.grupper.some((g) => !g.bas) && nu.grupper.some((g) => g.bas) || forra.grupper.some((g) => g.bas) && nu.grupper.some((g) => !g.bas);
   const nyckeltal = ARSBOKSLUT_NYCKELTAL.map(([nyckel, etikett2, typ]) => {
     const a = forra.nyckeltal[nyckel], b = nu.nyckeltal[nyckel];
     const jamforbar = !(ejJamforbara && nyckel === "antalFlaggade");
@@ -18506,7 +18631,20 @@ function _exportHandlingsplanExport() {
   const prioCount = seed.prioCount, lvCount = seed.lvCount;
   const rows = seed.rows.map((r, i) => {
     const sum = skalForRad(_hpVarden(seed.nycklar[i]).skal || [], { egen: _hpArEgen(seed.nycklar[i]), nMin: seed.minsta[i], skillnadKr: seed.skillnader[i] }, kInstalld()).sammanstallning;
-    return [r[0], r[1], r[8] != null ? r[8] : "", ...r.slice(2, 5), _hpKostnadAvser(r[2]), ...r.slice(5, 8), _hpSkalText(sum.skal), sum.antal && sum.forklaradAndel != null ? Math.round(sum.forklaradAndel * 1e3) / 10 : ""];
+    return [
+      neutraliseraCell(r[0]),
+      neutraliseraCell(r[1]),
+      r[8] != null ? r[8] : "",
+      r[2],
+      neutraliseraCell(r[3]),
+      r[4],
+      _hpKostnadAvser(r[2]),
+      neutraliseraCell(r[5]),
+      neutraliseraCell(r[6]),
+      neutraliseraCell(r[7]),
+      neutraliseraCell(_hpSkalText(sum.skal)),
+      sum.antal && sum.forklaradAndel != null ? Math.round(sum.forklaradAndel * 1e3) / 10 : ""
+    ];
   });
   for (let i = 0; i < 5; i++) rows.push(header.map(() => ""));
   const guide = [
@@ -20497,7 +20635,8 @@ var ORDLISTA = [
   { cat: "Statistik", term: "Median (P50)", short: "Mittersta värdet av sorterad lista", long: "Den lön där exakt hälften av gruppen tjänar mer och hälften tjänar mindre. Påverkas mindre än medelvärdet av enstaka mycket höga eller låga löner." },
   { cat: "Statistik", term: "P10 (10:e percentilen)", short: "Värdet där 10 % av gruppen tjänar mindre", long: 'Speglar lönenivån för de lägst betalda i gruppen. Används som "lägsta önskad nivå" i lönepolitiska ställningstaganden.' },
   { cat: "Statistik", term: "P90 (90:e percentilen)", short: "Värdet där 90 % av gruppen tjänar mindre", long: 'Speglar lönenivån för de högst betalda. Används som "toppnivå" i lönepolitiska ställningstaganden.' },
-  { cat: "Statistik", term: "Lönespridning", short: "P90 / P10 — bredd i lönenivåer inom en grupp", long: "1,0 = alla tjänar lika. 1,3 = de högst betalda tjänar 30 % mer än de lägst betalda. Värden över ungefär 1,5 kan tyda på stora löneskillnader inom gruppen som bör granskas." },
+  { cat: "Statistik", term: "Lönespridning (P90/P10)", short: "Kvot P90 / P10 — bredd i lönenivåer inom en grupp (Löneöversikt, Utforska, AID-kontroll)", long: "Kvoten mellan 90:e och 10:e percentilen (P90 delat med P10). 1,0 = alla tjänar lika. 1,3 = de högst betalda tjänar 30 % mer än de lägst betalda. Värden över ungefär 1,5 kan tyda på stora löneskillnader inom gruppen som bör granskas. Används i Löneöversikt, Utforska och AID-kontroll." },
+  { cat: "Statistik", term: "Lönespridning ((P90 − P10) / median)", short: "Relativt spann runt medianen (AID/BAS-tabeller och årsbokslut/årsjämförelse)", long: "Skillnaden mellan 90:e och 10:e percentilen delad med medianen. 0 % (0,00) = alla tjänar lika; 30 % (0,30) = spannet mellan P10 och P90 motsvarar 30 % av gruppens medianlön. Visas som andel av medianen i AID/BAS-tabellerna (Likvärdigt arbete) och i procent av medianen i årsbokslutet och årsjämförelsen." },
   { cat: "Statistik", term: "OLS-regression", short: "Metod för att räkna ut hur lönen hänger ihop med kön, ålder m.m. (eng. OLS)", long: "Estimerar samband mellan en förklarad variabel (t.ex. lön) och flera förklarande variabler (kön, ålder, BAS) genom att minimera summan av kvadrerade residualer." },
   { cat: "Statistik", term: "HC3 robust standardfel", short: "Felmarginal som tål att höga löner varierar mer än låga — ger mer pålitlig osäkerhet", long: "Standardfel som korrigeras för heteroskedasticitet och inflytelserika punkter. Lönedata uppvisar typiskt heteroskedasticitet (variansen växer med lönenivån), och klassiska SE underskattar då osäkerheten. HC3 är det vanliga valet för små och medelstora urval." },
   { cat: "Statistik", term: "Heteroskedasticitet", short: "Spridningen är olika stor i olika delar av datat (höga löner varierar mer än låga)", long: "I lönedata växer typiskt variansen med lönenivån — höga löner har bredare spridning än låga. Bryter mot OLS-antagandet om homoskedasticitet, vilket motiverar robusta standardfel." },
@@ -21338,7 +21477,7 @@ function rmBasUtvecklingDelar(j, forraAr, nuAr, bilder = []) {
     { typ: "stycke", stil: "dampad", text: `Varje mått ${forraAr} till ${nuAr}, med förändringen i kronor och i procent av ${forraAr} års värde. Bara intervall med minst ${j.kGrans} ${personOrd(j.kGrans)} båda åren; medianen rör sig också när sammansättningen ändras. ${AB_SPRIDNING_NOT}` },
     {
       typ: "tabell",
-      kolumner: [{ rubrik: stor(T.niva.en), typ: "text" }, { rubrik: "Antal", typ: "text" }, { rubrik: "P10", typ: "text" }, { rubrik: "Median", typ: "text" }, { rubrik: "P90", typ: "text" }, { rubrik: "Lönespridning", typ: "text" }],
+      kolumner: [{ rubrik: stor(T.niva.en), typ: "text" }, { rubrik: "Antal", typ: "text" }, { rubrik: "P10", typ: "text" }, { rubrik: "Median", typ: "text" }, { rubrik: "P90", typ: "text" }, { rubrik: "Lönespridning ((P90 − P10) / median)", typ: "text" }],
       rader: j.basIntervall.map((r) => [`BAS ${r.bas}`, antal(r.n), matt(r.p10), matt(r.med), matt(r.p90), spridning(r.spridning)])
     },
     ...bilder
@@ -21748,7 +21887,7 @@ function _rmAvsnittenUtanUrval() {
     if (stegUt.utelamnat) {
       regression.delar.push(stycke(stegUt.not, "not"));
       regression.utelamnat.push("första steget i dekomponeringen (ett kön under tröskeln)");
-    } else if (stegUt.explainedShare !== null) regression.delar.push(stycke(stegUt.explainedShare < 0 ? `Strukturellt förklarad andel: ingen. När de strukturella variablerna (${reg.fras}) räknas bort blir löneskillnaden större än den råa. Oförklarad rest: ${svPct(100 - stegUt.explainedShare, 0)} av den råa.` : `Strukturellt förklarad andel: ${svPct(stegUt.explainedShare, 0)} av den råa löneskillnaden förklaras av strukturella variabler (${reg.fras}). Oförklarad rest: ${svPct(100 - stegUt.explainedShare, 0)}.`));
+    } else if (stegUt.explainedShare !== null) regression.delar.push(stycke(stegUt.explainedShare < 0 ? `Strukturellt förklarad andel: ingen. När de strukturella variablerna (${reg.fras}) räknas bort blir löneskillnaden större än den råa. Oförklarad rest: ${svPct(100 - stegUt.explainedShare, 0)} av den råa.` : stegUt.explainedShare > 100 ? `Strukturellt förklarad andel: ${svPct(stegUt.explainedShare, 0)}. De strukturella variablerna (${reg.fras}) förklarar hela den råa löneskillnaden och vänder tecknet på den kvarstående skillnaden (${svPct(stegUt.explainedShare - 100, 0)} av den råa åt motsatt håll).` : `Strukturellt förklarad andel: ${svPct(stegUt.explainedShare, 0)} av den råa löneskillnaden förklaras av strukturella variabler (${reg.fras}). Oförklarad rest: ${svPct(100 - stegUt.explainedShare, 0)}.`));
     const perBas = vm.regression.perBas;
     if (perBas.length) regression.delar.push(
       { typ: "rubrik", niva: 3, text: `Per ${T.niva.en} (separata regressioner)` },
@@ -22576,7 +22715,7 @@ function _abSpridningText(v) {
 function abGrupperEjJamforbara() {
   return `Förra årets bokslut har en rad per ${T.enhet.en} över alla ${T.niva.fl}; i år är en grupp ${T.enhet.en} i ${T.niva.en}. Grupperna jämförs därför inte rad för rad, och skillnaden i antalet flaggade visas inte. Nyckeltalen, ${T.niva.fl} och Att göra jämförs som vanligt.`;
 }
-var AB_SPRIDNING_NOT = "Lönespridning: (P90 − P10) / median, i procent av medianen; streck när förra årets fil saknar måttet (en äldre version av verktyget).";
+var AB_SPRIDNING_NOT = "Lönespridning ((P90 − P10) / median): skillnaden mellan P90 och P10 i procent av medianen; streck när förra årets fil saknar måttet (en äldre version av verktyget).";
 function _abBasTabellHtml(j, forraAr, nuAr) {
   const rubrik = `<h4 class="fs-sm marg-12-0-2">Löneutveckling per ${T.niva.en}</h4>`;
   if (!Array.isArray(j.basIntervall)) {
@@ -22584,7 +22723,7 @@ function _abBasTabellHtml(j, forraAr, nuAr) {
   }
   if (!j.basIntervall.length) return rubrik + `<p class="text-dampad-sm marg-0">${stor(adjektiv({ utrum: "ingen", neutrum: "inget", plural: "inga" }, T.niva))} ${T.niva.en} har minst ${j.kGrans} ${personOrd(j.kGrans)}.</p>`;
   const matt = [["p10", "P10"], ["med", "Median"], ["p90", "P90"]];
-  const huvud = `<thead><tr><th scope="col" rowspan="2">${stor(T.niva.en)}</th><th scope="colgroup" colspan="2" class="t-mitt">Antal</th>` + matt.map(([, e]) => `<th scope="colgroup" colspan="3" class="t-mitt">${e}</th>`).join("") + `<th scope="colgroup" colspan="2" class="t-mitt">Lönespridning</th></tr><tr><th scope="col" class="t-hoger">${forraAr}</th><th scope="col" class="t-hoger">${nuAr}</th>` + matt.map(() => `<th scope="col" class="t-hoger">${forraAr}</th><th scope="col" class="t-hoger">${nuAr}</th><th scope="col" class="t-hoger">Förändring</th>`).join("") + `<th scope="col" class="t-hoger">${forraAr}</th><th scope="col" class="t-hoger">${nuAr}</th></tr></thead>`;
+  const huvud = `<thead><tr><th scope="col" rowspan="2">${stor(T.niva.en)}</th><th scope="colgroup" colspan="2" class="t-mitt">Antal</th>` + matt.map(([, e]) => `<th scope="colgroup" colspan="3" class="t-mitt">${e}</th>`).join("") + `<th scope="colgroup" colspan="2" class="t-mitt">Lönespridning ((P90 − P10) / median)</th></tr><tr><th scope="col" class="t-hoger">${forraAr}</th><th scope="col" class="t-hoger">${nuAr}</th>` + matt.map(() => `<th scope="col" class="t-hoger">${forraAr}</th><th scope="col" class="t-hoger">${nuAr}</th><th scope="col" class="t-hoger">Förändring</th>`).join("") + `<th scope="col" class="t-hoger">${forraAr}</th><th scope="col" class="t-hoger">${nuAr}</th></tr></thead>`;
   const antal = (v) => v == null ? "–" : svTal(v, 0);
   const rad = (r) => `<tr><th scope="row">BAS ${esc(r.bas)}</th><td class="t-tal">${antal(r.n.forra)}</td><td class="t-tal">${antal(r.n.nu)}</td>` + matt.map(([m]) => `<td class="t-tal">${_abKr(r[m].forra)}</td><td class="t-tal">${_abKr(r[m].nu)}</td><td class="t-tal halvfet">${_abForandringText(r[m])}</td>`).join("") + `<td class="t-tal">${_abSpridningText(r.spridning?.forra)}</td><td class="t-tal">${_abSpridningText(r.spridning?.nu)}</td></tr>`;
   const h = basHantelRader(j);
@@ -22652,7 +22791,7 @@ function ritaArsjamforelse() {
   const nyckeltal = `<table class="data-table st-088"><thead><tr><th>Mått</th><th class="t-hoger">${forra.ar}</th><th class="t-hoger">${nu.ar}</th><th class="t-hoger">Skillnad</th></tr></thead><tbody>` + j.nyckeltal.map((r) => `<tr><td>${esc(r.etikett)}</td><td class="t-tal">${skriv(r.forra, r.typ)}</td><td class="t-tal">${skriv(r.nu, r.typ)}</td><td class="t-tal">${diff(r.diff, r.typ)}</td></tr>`).join("") + "</tbody></table>";
   const antal = (g2) => _abGruppAntal(g2, nu.ar) ?? "–";
   const gruppRad = (g2) => `<tr><td>${esc(gruppMedBas(g2))}</td><td class="t-tal">${antal(g2)}</td><td class="t-tal">${g2.gapForra == null ? "–" : svPct(g2.gapForra, 1)}</td><td class="t-tal">${g2.gapNu == null ? "–" : svPct(g2.gapNu, 1)}</td><td class="t-tal">${_abSpridningText(g2.spridningForra)}</td><td class="t-tal">${_abSpridningText(g2.spridningNu)}</td></tr>`;
-  const grupptabell = (rubrik, lista, tom) => `<h4 class="fs-sm marg-10-0-4">${esc(rubrik)} (${lista.length})</h4>` + (lista.length ? `<table class="data-table st-088"><thead><tr><th>${stor(T.enhet.en)}</th><th class="t-hoger">Kvinnor / män ${nu.ar}</th><th class="t-hoger">Skillnad ${forra.ar}</th><th class="t-hoger">Skillnad ${nu.ar}</th><th class="t-hoger">Lönespridning ${forra.ar}</th><th class="t-hoger">Lönespridning ${nu.ar}</th></tr></thead><tbody>${lista.map(gruppRad).join("")}</tbody></table>` : `<p class="text-dampad-sm marg-0">${esc(tom)}</p>`);
+  const grupptabell = (rubrik, lista, tom) => `<h4 class="fs-sm marg-10-0-4">${esc(rubrik)} (${lista.length})</h4>` + (lista.length ? `<table class="data-table st-088"><thead><tr><th>${stor(T.enhet.en)}</th><th class="t-hoger">Kvinnor / män ${nu.ar}</th><th class="t-hoger">Skillnad ${forra.ar}</th><th class="t-hoger">Skillnad ${nu.ar}</th><th class="t-hoger">Lönespridning ((P90 − P10) / median) ${forra.ar}</th><th class="t-hoger">Lönespridning ((P90 − P10) / median) ${nu.ar}</th></tr></thead><tbody>${lista.map(gruppRad).join("")}</tbody></table>` : `<p class="text-dampad-sm marg-0">${esc(tom)}</p>`);
   const g = j.grupper;
   const hantel = hantelRader(j);
   const grupper = g.ejJamforbara ? `<p class="text-dampad-sm marg-0" id="arsjamforelse-grupper-ej-jamforbara">${esc(abGrupperEjJamforbara())}</p>` : grupptabell("Flaggade båda åren", g.kvar, `${stor(adjektiv({ utrum: "ingen", neutrum: "inget", plural: "inga" }, T.enhet))} ${T.enhet.en} är ${adjektiv("flaggad", T.enhet)} båda åren.`) + grupptabell("Nya flaggade", g.nya, `Inga nya flaggade ${T.enhet.fl}.`) + grupptabell("Inte längre flaggade", g.borta, `${stor(adjektiv({ utrum: "ingen", neutrum: "inget", plural: "inga" }, T.enhet))} ${T.enhet.en} har slutat vara ${adjektiv("flaggad", T.enhet)}.`) + (hantel.rader.length ? `<h4 class="fs-sm marg-10-0-4">Förändring per ${T.enhet.en}</h4><div class="chart-container"><div id="chart-arsjamforelse"></div></div>` : "") + (hantel.utelamnade ? `<p class="k-mask-note">${hantel.utelamnade} ${ordForAntal(hantel.utelamnade, T.enhet)} har en löneskillnad bara ett av åren (under tröskeln eller fanns inte) och visas inte i diagrammet.</p>` : "");
@@ -23004,7 +23143,7 @@ function ritaLoneoversikt() {
       ["Median", "P50, mittersta värdet av sorterad lönelista"],
       ["P10", "Värdet där 10% av gruppen tjänar mindre"],
       ["P90", "Värdet där 90% av gruppen tjänar mindre"],
-      ["Lönespridning", "<code>P90 / P10</code> (1,0 = ingen spridning, över 1,5 = bred spridning)"],
+      ["Lönespridning (P90/P10)", "<code>P90 / P10</code> (1,0 = ingen spridning, över 1,5 = bred spridning)"],
       ["Skillnad mot jämförelsestatistiken", "<code>(organisationens median / jämförelsens median) − 1</code> uttryckt i %"]
     ],
     notes: [
@@ -24371,6 +24510,7 @@ function _rensaAllData({ inbakat = true } = {}) {
   dokumenteraSlapp();
   rapportunderlagSlapp();
   organisationsfilSlapp();
+  filinlasningRensa();
   _hpDemoNycklar.clear();
   for (const stang of [stangGruppdossier, stangBasdossier, _stangBevisruta, stangSkalDialog]) stang();
   for (const modal of [..._fokusfallor.keys()]) slappFokus(modal);
@@ -24549,604 +24689,7 @@ function uppstartDemodataDiagnostik() {
   document.getElementById("btn-exit-demo")?.addEventListener("click", rensaAllData);
 }
 
-// src/app/32-filinlasning.js
-var _RADNR = /* @__PURE__ */ Symbol("radnr");
-var datafilFalt = document.getElementById("file-input-data");
-var dataStatus = (
-  /** @type {HTMLElement} */
-  document.getElementById("data-status")
-);
-function kopplaSlappyta(dropId, inputId) {
-  const drop = document.getElementById(dropId);
-  const inp = document.getElementById(inputId);
-  if (!drop || !inp) return;
-  drop.addEventListener("click", (e) => {
-    if (e.target === inp || inp.contains && inp.contains(
-      /** @type {Node} */
-      e.target
-    )) return;
-    inp.click();
-  });
-  drop.addEventListener("dragover", (e) => {
-    e.preventDefault();
-    drop.classList.add("drag-over");
-  });
-  drop.addEventListener("dragleave", () => drop.classList.remove("drag-over"));
-  drop.addEventListener("drop", (e) => {
-    e.preventDefault();
-    drop.classList.remove("drag-over");
-    if (
-      /** @type {DataTransfer} */
-      e.dataTransfer.files.length
-    ) {
-      inp.files = /** @type {DataTransfer} */
-      e.dataTransfer.files;
-      inp.dispatchEvent(new Event("change"));
-    }
-  });
-}
-function _ritaKansligAvvisning(sensitive) {
-  const list = sensitive.map((s) => `<li><code>${esc(s.col)}</code> – ${esc(s.reason)}</li>`).join("");
-  dataStatus.innerHTML = `<div class="bak-varning-bg-gammal ram-v-3-kritisk rund-6 lh-1_55 marg-t-10 pad-14-16">
-        <strong class="f-kritisk">${ikon("stopp")} Filen avvisad – uttaget är inte gallrat</strong><br>
-        Följande kolumner verkar innehålla personnummer eller namn:
-        <ul class="fs-sm marg-8-0-8-20">${list}</ul>
-        <span class="text-dampad-sm">Ta bort kolumnerna i filen och försök igen. Verktyget kräver endast: ${T.niva.en}, ${T.enhet.en}, månadslön och kön (ålder är valfri). Personnummer och namn ska inte ingå i uttaget.</span>
-    </div>`;
-  dataStatus.className = "status-msg";
-}
-function _harledArbetsvarderingUrData() {
-  const byKey = /* @__PURE__ */ new Map();
-  let count = 0;
-  for (const r of state.data) {
-    if (r.poang == null || !isFinite(r.poang)) continue;
-    const aid = (r.aid || r.yrke || "").toString().trim();
-    if (!aid || !r.bas) continue;
-    const key = aid + "|" + r.bas;
-    if (!byKey.has(key)) {
-      byKey.set(key, r.poang);
-      count++;
-    }
-  }
-  state.arbetsvardering = count > 0 ? { byKey, count, hasBas: true } : null;
-  if (state.likvardighet) state.likvardighet.result = null;
-  return count;
-}
-function glomForraUnderlaget() {
-  _rfUrvalGlom();
-  sattDiagramMarkering(null);
-  nedborrningGlom();
-  _fcGlomKnappresultat();
-  state.forecast.scenarios = { A: null, B: null };
-}
-function _efterInlastData() {
-  if (state.isDemo) {
-    state.profile = { ...STANDARDPROFIL };
-    _hpRensaDemoSkal();
-    state._actionChecklistDone = /* @__PURE__ */ new Set();
-    if (state.policyKalla === "demo") {
-      aterstallReferens();
-      aterstallFilruta("upload-cell-policy", "upload-cell optional", "Valfritt");
-    }
-    if (state.statistikKalla === "demo") _tomStatistik();
-    synkaNamnFalt();
-    _synkaOrgTyp();
-    tillampaProfiletiketter();
-    ritaReferensKort();
-  }
-  const varDemo = state.isDemo;
-  state.isDemo = false;
-  state.demoStort = false;
-  if (varDemo && state.paketInbakat && !state.paket) lasInInbakatPaket();
-  glomForraUnderlaget();
-  _ritaDemoruta();
-  document.getElementById("dashboard-summary").style.display = "grid";
-  const poangCount = _harledArbetsvarderingUrData();
-  _fcRensaParMal();
-  lasUppFlikar();
-  ritaNyckeltal();
-  fyllValjare();
-  ritaLoneoversikt();
-  const bas = hamtaBasIntervall();
-  dataStatus.textContent = `${state.data.length} rader · ${bas.length} BAS`;
-  if (poangCount > 0) dataStatus.textContent += ` · arbetsvärdering: ${poangCount} befattningar (poängen mäter kraven i Likvärdigt arbete)`;
-  dataStatus.className = "status-msg success";
-  markeraFilrutaInlast("upload-cell-data", "Inläst");
-  ritaKravstatus();
-  const reg = korOLSRegression();
-  ritaUnderlagetsKvalitet({ reg });
-  ritaKartlaggningensSteg({ reg });
-  uppdateraDataskyddsbesked();
-  _aterstallInaktivitetstimer();
-  ritaKonsistenskontroll();
-  ritaExtremvarden();
-  ritaValideringsrapport();
-  ritaForhandskontroll();
-  synkaDatakvalitetspanel({ reg });
-  meddelaSkarmlasare(`Datafil inläst: ${state.data.length} personer i ${hamtaBasIntervall().length} ${ordForAntal(hamtaBasIntervall().length, T.niva)}. Analyserna är nu tillgängliga i menyn.`);
-  doljLaddning();
-  const DEFER_NOTE = " · förbereder analyser i bakgrunden…";
-  setTimeout(() => {
-    if (dataStatus) dataStatus.textContent += DEFER_NOTE;
-    setTimeout(() => {
-      try {
-        ritaLoneskillnadPerBas(lsBasVymodell());
-        ritaAlderOchLon("__ALLA__");
-        raknaBootstrapKI();
-        ritaAtgardslista();
-      } finally {
-        if (dataStatus) dataStatus.textContent = dataStatus.textContent.replace(DEFER_NOTE, "");
-        visningNy();
-      }
-    }, 50);
-  }, 0);
-}
-var CSV_MALL_RUBRIKER = ["BAS-intervall", "AID", "Manadslon", "Alder", "Kon", "Poang"];
-var XLS_FEL = "Filen är i äldre Excel-format (.xls). Spara om som .xlsx eller .csv och försök igen.";
-function _xlsxTillObjekt(buf, synonymGroups, minHits = 2, profiler = []) {
-  const wb = XLSX.read(new Uint8Array(buf), { type: "array" });
-  const sheetName = wb.SheetNames[0];
-  const ws = wb.Sheets[sheetName];
-  const slut = bladetsSlut(ws);
-  if (!slut) throw new Error("Excel-bladet är tomt.");
-  if (ws["!ref"]) {
-    const omrade = XLSX.utils.decode_range(ws["!ref"]);
-    omrade.e = { r: Math.min(omrade.e.r, slut.r), c: Math.min(omrade.e.c, slut.c) };
-    ws["!ref"] = XLSX.utils.encode_range(omrade);
-  }
-  const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "", blankrows: true });
-  const startRad = ws["!ref"] ? XLSX.utils.decode_range(ws["!ref"]).s.r : 0;
-  if (!grid.length) throw new Error("Excel-bladet är tomt.");
-  const hdrIdx = hittaRubrikrad(grid.map((r) => [r || []]), synonymGroups, minHits, profiler).line;
-  const rubrikrad = (grid[hdrIdx] || []).map((h) => String(h ?? "").trim());
-  const antal = /* @__PURE__ */ Object.create(null), anvanda = new Set(rubrikrad);
-  const headers = rubrikrad.map((h) => {
-    if (!h || !antal[h]) {
-      antal[h] = 1;
-      return h;
-    }
-    let ny, t = antal[h]++;
-    do {
-      ny = h + "_" + t++;
-    } while (anvanda.has(ny));
-    anvanda.add(ny);
-    return ny;
-  });
-  const rows = [];
-  for (let i = hdrIdx + 1; i < grid.length; i++) {
-    const r = grid[i];
-    if (!r || !r.length) continue;
-    const obj = {};
-    let hasValue = false;
-    headers.forEach((h, c) => {
-      if (!h) return;
-      const v = r[c];
-      const s = v == null ? "" : String(v);
-      obj[h] = s;
-      if (s.trim() !== "") hasValue = true;
-    });
-    obj[_RADNR] = startRad + i + 1;
-    if (hasValue) rows.push(obj);
-  }
-  return { headers, rows, sheet: sheetName };
-}
-function lasTabellfil(file, synonymGroups, utfall, typ) {
-  const nr = _nyLasning(typ);
-  const callback = (res) => {
-    try {
-      utfall(res);
-    } catch (err) {
-      doljLaddning();
-      rapporteraFel(`inläsningen av ${typ === "stallningstagande" ? "ställningstagandet" : "jämförelsestatistiken"}`, err);
-    } finally {
-      visningNy();
-    }
-  };
-  const storlekFel = filStorlekFel(file.size, typ);
-  if (storlekFel) {
-    callback({ ok: false, error: storlekFel });
-    return;
-  }
-  const reader = new FileReader();
-  reader.onerror = () => {
-    if (_senasteLasning(typ, nr)) callback({ ok: false, error: "Kunde inte läsa filen." });
-  };
-  reader.onload = () => {
-    if (!_senasteLasning(typ, nr)) return;
-    let res;
-    try {
-      const buf = reader.result;
-      const fmt = _gissaTabellformat(new Uint8Array(
-        /** @type {ArrayBuffer} */
-        buf
-      ));
-      if (fmt === "xls-legacy") {
-        res = { ok: false, error: XLS_FEL };
-      } else if (fmt === "xlsx") {
-        const x = _xlsxTillObjekt(
-          /** @type {ArrayBuffer} */
-          buf,
-          synonymGroups
-        );
-        res = { ok: true, format: `Excel (blad "${x.sheet}")`, encoding: "XLSX", headers: x.headers, rows: x.rows };
-      } else {
-        const dec = _avkodaCsv(buf);
-        const hdr = _hittaCsvRubrik(dec.text, synonymGroups);
-        const csvText = hdr.line > 0 ? delaRader(dec.text).slice(hdr.line).join("\n") : dec.text;
-        const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: "greedy", delimiter: hdr.delim });
-        const rows = (parsed.data || []).filter((r) => r && typeof r === "object");
-        const forsatt = hdr.line > 0 ? `, ${hdr.line} försättsrad${hdr.line > 1 ? "er" : ""} överhoppad` : "";
-        res = {
-          ok: true,
-          format: `CSV (avgränsare "${hdr.delim === "	" ? "TAB" : hdr.delim}"${forsatt})`,
-          encoding: dec.encoding,
-          headers: parsed.meta && parsed.meta.fields ? parsed.meta.fields.slice() : [],
-          rows
-        };
-      }
-    } catch (err) {
-      res = { ok: false, error: err && err.message ? err.message : "Kunde inte tolka filen." };
-    }
-    callback(res);
-  };
-  reader.readAsArrayBuffer(file);
-}
-var _filLasningar = {};
-function _nyLasning(typ) {
-  _filLasningar[typ] = (_filLasningar[typ] || 0) + 1;
-  return _filLasningar[typ];
-}
-function _senasteLasning(typ, nr) {
-  return _filLasningar[typ] === nr;
-}
-function lasInStrukturfil(file, kolumnmappning) {
-  const storlekFel = filStorlekFel(file.size, "lonefil");
-  if (storlekFel) {
-    dataStatus.textContent = storlekFel;
-    dataStatus.className = "status-msg";
-    return;
-  }
-  const nr = _nyLasning("lonefil");
-  const franOversikt = _aktivFlik() === "dashboard";
-  visaLaddning();
-  _profilBesked = "";
-  let capturedHeaders = null;
-  const SAMPLE_SIZE = 50;
-  let sampleBuffer = [];
-  const parsed = [];
-  const parseStats = {
-    totalRaw: 0,
-    excludedNoBas: 0,
-    excludedZeroLon: 0,
-    excludedMissingKon: 0,
-    // rec.kon tomt eller okänt format
-    invalidLon: 0,
-    // icke-tom men oparsbar lön
-    invalidAlder: 0,
-    // icke-tom men oparsbar ålder
-    invalidAlderUtesluten: 0,
-    // varav rader som ändå uteslöts (räknas inte två gånger i fullständigheten)
-    alderFromBirthYear: 0,
-    // ålder tolkad om från födelseår (transparens)
-    invalidLonExamples: [],
-    // upp till 3 exempel för audit-panelen
-    invalidAlderExamples: [],
-    // upp till 3 exempel
-    missingKonExamples: [],
-    // upp till 3 exempel på okända kön-värden
-    // Rader där fältet för AID-etikett ser ut att innehålla ett personnamn (namnmönster och sällsynt i filen,
-    // sallsyntaNamnrader): bara antalet och de första radnumren (forhandskontrollGranser().namnRadnr), aldrig fältets text.
-    // Sätts när filen är läst (_namnTillStats). Förhandskontrollen varnar på dem.
-    yrkeNamn: 0,
-    yrkeNamnRadnr: []
-  };
-  const fkForsta = [];
-  const fkKon = /* @__PURE__ */ new Map();
-  const FK_RADER = forhandskontrollGranser().antalRader;
-  const namnRaknare = /* @__PURE__ */ new Map();
-  const NAMN_RADNR = forhandskontrollGranser().namnRadnr;
-  const _namnTillStats = () => {
-    const s = sallsyntaNamnrader(namnRaknare, NAMN_RADNR);
-    parseStats.yrkeNamn = s.antal;
-    parseStats.yrkeNamnRadnr = s.radnr;
-    namnRaknare.clear();
-  };
-  let ansvarBedomd = false;
-  const ansvarVarden = [];
-  const tidigareAnsvarKolumn = state.ansvarKolumn;
-  const tidigareImportprofil = state.importprofil;
-  const valjImportprofil = (headers) => {
-    state.importprofil = _importprofilFor(headers);
-  };
-  const tidigareKolumnmappning = state.columnMap;
-  const nyKolumnmappning = kolumnmappning === void 0 ? state.columnMap : kolumnmappning;
-  state.columnMap = nyKolumnmappning;
-  const _aterstallTidigare = () => {
-    state.ansvarKolumn = tidigareAnsvarKolumn;
-    state.importprofil = tidigareImportprofil;
-    state.columnMap = tidigareKolumnmappning;
-  };
-  let rubriker = null;
-  function processRow(row) {
-    if (!rubriker) rubriker = _lonefilensRubriker(capturedHeaders);
-    const falt = (roll) => _faltIRad(row, rubriker, roll);
-    if (!ansvarBedomd) {
-      ansvarBedomd = true;
-      const kol = _hittaAnsvarKolumn(capturedHeaders);
-      state.ansvarKolumn = kol ? { namn: kol } : null;
-    }
-    if (state.ansvarKolumn) ansvarVarden.push(row[state.ansvarKolumn.namn]);
-    const rec = minimeraLonerad(row, rubriker);
-    const truncEx = (v) => {
-      if (v == null) return "(tom)";
-      const s = String(v).trim();
-      if (!s) return "(tom)";
-      return s.length > 24 ? s.slice(0, 24) + "…" : s;
-    };
-    if (rec._lonStatus === "invalid") {
-      parseStats.invalidLon++;
-      if (parseStats.invalidLonExamples.length < 3) {
-        parseStats.invalidLonExamples.push(truncEx(falt("lon")));
-      }
-    }
-    if (rec._alderStatus === "invalid") {
-      parseStats.invalidAlder++;
-      if (parseStats.invalidAlderExamples.length < 3) {
-        parseStats.invalidAlderExamples.push(truncEx(falt("alder")));
-      }
-    }
-    if (rec._alderStatus === "birthyear") parseStats.alderFromBirthYear++;
-    const namnNyckel = yrkeNamnNyckel(falt("yrke"));
-    if (namnNyckel) {
-      const v = namnRaknare.get(namnNyckel) || { antal: 0, radnr: [] };
-      v.antal++;
-      if (v.radnr.length < NAMN_RADNR) v.radnr.push(row[_RADNR] ?? null);
-      namnRaknare.set(namnNyckel, v);
-    }
-    const konOk = typeof rec.kon === "string" && (arKvinna(rec) || arMan(rec));
-    const rawKon = falt("kon");
-    if (!konOk && parseStats.missingKonExamples.length < 3) {
-      parseStats.missingKonExamples.push(truncEx(rawKon));
-    }
-    _fkRaknaKon(fkKon, rawKon, konOk ? arKvinna(rec) ? "kvinna" : "man" : null);
-    let fkRad = null;
-    if (fkForsta.length < FK_RADER) {
-      const poangRa = falt("poang");
-      const ansvarRa = state.ansvarKolumn ? row[state.ansvarKolumn.namn] : void 0;
-      fkRad = {
-        radnr: row[_RADNR] ?? null,
-        anvands: false,
-        ra: { bas: falt("bas"), lon: falt("lon"), alder: falt("alder"), kon: rawKon, poang: poangRa, ansvar: ansvarRa },
-        tolkat: { bas: rec.bas, yrke: rec.yrke, lon: rec.lon, alder: rec.alder, kon: rec.kon, poang: rec.poang, ansvar: rec.ansvarsgrupp },
-        status: {
-          lon: rec._lonStatus,
-          alder: rec._alderStatus,
-          poang: String(poangRa ?? "").trim() === "" ? "empty" : rec.poang == null ? "invalid" : "ok",
-          ansvar: String(ansvarRa ?? "").trim() === "" ? "empty" : tolkaAnsvarskod(ansvarRa) === null ? "invalid" : "ok"
-        }
-      };
-      fkForsta.push(fkRad);
-    }
-    const alderOgiltig = rec._alderStatus === "invalid";
-    delete rec._lonStatus;
-    delete rec._alderStatus;
-    const utesluts = () => {
-      if (alderOgiltig) parseStats.invalidAlderUtesluten++;
-    };
-    if (!rec.bas) {
-      parseStats.excludedNoBas++;
-      utesluts();
-      return;
-    }
-    if (rec.lon <= 0) {
-      parseStats.excludedZeroLon++;
-      utesluts();
-      return;
-    }
-    if (!konOk) {
-      parseStats.excludedMissingKon++;
-      utesluts();
-      return;
-    }
-    rec.radnr = row[_RADNR] ?? null;
-    if (fkRad) fkRad.anvands = true;
-    parsed.push(rec);
-  }
-  function rejectFile(sensitive) {
-    namnRaknare.clear();
-    _aterstallTidigare();
-    sampleBuffer = null;
-    doljLaddning();
-    _ritaKansligAvvisning(sensitive);
-  }
-  function finishLoad(metaText) {
-    sampleBuffer = null;
-    _namnTillStats();
-    let ansvarNot = "";
-    if (state.ansvarKolumn) {
-      const b = _bedomAnsvarKolumn(state.ansvarKolumn.namn, ansvarVarden);
-      if (b.godkand) {
-        state.ansvarKolumn = { namn: b.namn, giltiga: b.giltiga };
-        const antal = (g) => parsed.filter((r) => r.ansvarsgrupp === g).length;
-        ansvarNot = ` · ansvarskod: ${antal("ledning")} med ledningsansvar, ${antal("uppdrag")} med särskilt uppdrag`;
-        const ogiltiga = ansvarVarden.filter((v) => String(v ?? "").trim() !== "" && tolkaAnsvarskod(v) === null).length;
-        if (ogiltiga) ansvarNot += `; ${ogiltiga} ${ogiltiga === 1 ? "ogiltigt värde räknades" : "ogiltiga värden räknades"} som inget särskilt ansvar`;
-      } else {
-        parsed.forEach((r) => {
-          r.ansvarskoder = null;
-          r.ansvarsgrupp = null;
-        });
-        ansvarNot = ` · ansvarskod: kolumnen "${b.namn}" lästes inte (${b.giltiga == null ? "inga värden" : Math.round(b.giltiga * 100) + " % giltiga värden"}, minst 95 % krävs)`;
-        state.ansvarKolumn = null;
-      }
-    }
-    ansvarVarden.length = 0;
-    const saknas = (capturedHeaders || []).length ? _kolumnerSomSaknas(capturedHeaders) : [];
-    if (!parsed.length) {
-      const fkEj = _fkForFil({ forsta: fkForsta, konVarden: fkKon, parseStats, headers: capturedHeaders || [], data: [], filnamn: file ? file.name : null });
-      fkForsta.length = 0;
-      fkKon.clear();
-      _fkSlappVantande();
-      state.forhandskontroll = { ...fkEj, ejInlast: true };
-      ritaForhandskontroll();
-      _aterstallInaktivitetstimer();
-      state.ansvarKolumn = tidigareAnsvarKolumn;
-      state.importprofil = tidigareImportprofil;
-      _senasteInlasningLyckades = false;
-      state._lastStructureFile = file;
-      state._dataHeaders = capturedHeaders || [];
-      _visaEjInlast(saknas, parseStats);
-      return;
-    }
-    const fk = _fkForFil({ forsta: fkForsta, konVarden: fkKon, parseStats, headers: capturedHeaders || [], data: parsed, filnamn: file ? file.name : null });
-    fkForsta.length = 0;
-    fkKon.clear();
-    const nyAnsvarKolumn = state.ansvarKolumn, nyImportprofil = state.importprofil;
-    const lasIn = () => {
-      _fkSlappVantande();
-      state.ansvarKolumn = nyAnsvarKolumn;
-      state.importprofil = nyImportprofil;
-      state.columnMap = nyKolumnmappning;
-      state.forhandskontroll = fk;
-      state.data = parsed;
-      state._lastStructureFile = file;
-      state.filnamn = { ...state.filnamn || {}, data: file ? file.name : null };
-      state.dataAudit = parseStats;
-      state._dataHeaders = capturedHeaders || [];
-      _senasteInlasningLyckades = true;
-      _efterInlastData();
-      visaKolumnmappningOmBehov();
-      if (dataStatus) {
-        dataStatus.textContent += ` · ${metaText}${ansvarNot}`;
-        if (parseStats.alderFromBirthYear > 0) {
-          dataStatus.textContent += ` · ålder tolkad från födelseår (${parseStats.alderFromBirthYear} ${parseStats.alderFromBirthYear === 1 ? "rad" : "rader"})`;
-        }
-      }
-    };
-    if (state.forhandskontrollStopp) {
-      _aterstallTidigare();
-      _fkPausa(fk, lasIn);
-      return;
-    }
-    lasIn();
-  }
-  function failLoad(msg) {
-    sampleBuffer = null;
-    namnRaknare.clear();
-    _aterstallTidigare();
-    doljLaddning();
-    dataStatus.textContent = msg;
-    dataStatus.className = "status-msg";
-  }
-  let detectedEnc = "UTF-8", detectedDelim = ";";
-  const _csvReader = new FileReader();
-  _csvReader.onerror = () => {
-    if (!_senasteLasning("lonefil", nr)) return;
-    failLoad("Kunde inte läsa filen.");
-    visningNy();
-    _beskedEfterOversikt(franOversikt);
-  };
-  _csvReader.onload = () => {
-    if (!_senasteLasning("lonefil", nr)) return;
-    try {
-      _lasLonefil();
-    } catch (err) {
-      if (state.data === parsed) doljLaddning();
-      else failLoad("Lönefilen lästes inte in: ett internt fel avbröt inläsningen.");
-      rapporteraFel("inläsningen av lönefilen", err);
-    } finally {
-      visningNy();
-      _beskedEfterOversikt(franOversikt);
-    }
-  };
-  const _lasLonefil = () => {
-    const buf = _csvReader.result;
-    const fmt = _gissaTabellformat(new Uint8Array(
-      /** @type {ArrayBuffer} */
-      buf
-    ));
-    if (fmt === "xls-legacy") {
-      failLoad(XLS_FEL);
-      return;
-    }
-    if (fmt === "xlsx") {
-      let x;
-      try {
-        x = _xlsxTillObjekt(
-          /** @type {ArrayBuffer} */
-          buf,
-          rubrikgrupper(),
-          2,
-          _importprofilLista()
-        );
-      } catch (err) {
-        failLoad("Kunde inte läsa Excel-filen: " + err.message);
-        return;
-      }
-      capturedHeaders = x.headers.filter((h) => h);
-      valjImportprofil(capturedHeaders);
-      parseStats.totalRaw = x.rows.length;
-      const sensitive = hittaKansligaKolumner(x.rows, capturedHeaders);
-      if (sensitive.length > 0) {
-        rejectFile(sensitive);
-        return;
-      }
-      x.rows.forEach(processRow);
-      x.rows.length = 0;
-      finishLoad(`Excel (blad "${x.sheet}")`);
-      return;
-    }
-    const _dec = _avkodaCsv(buf);
-    detectedEnc = _dec.encoding;
-    const hdrInfo = _hittaCsvRubrik(_dec.text, rubrikgrupper(), 2, _importprofilLista());
-    detectedDelim = hdrInfo.delim || ";";
-    const linjer = delaRader(_dec.text).slice(hdrInfo.line);
-    const csvText = linjer.join("\n");
-    const radLista = [];
-    for (let j = 1; j < linjer.length; j++) if (linjer[j].split(detectedDelim).some((c) => c.replace(/"/g, "").trim() !== "")) radLista.push(hdrInfo.line + j + 1);
-    let radIdx = 0;
-    const sampelSteg = _pnrSampelSteg(radLista.length);
-    Papa.parse(csvText, {
-      header: true,
-      skipEmptyLines: "greedy",
-      delimiter: detectedDelim,
-      step: (results) => {
-        if (!capturedHeaders && results.meta && results.meta.fields) {
-          capturedHeaders = results.meta.fields.slice();
-          valjImportprofil(capturedHeaders);
-        }
-        if (results.data) results.data[_RADNR] = radLista[radIdx++] ?? null;
-        parseStats.totalRaw++;
-        if (results.data && sampleBuffer && (radIdx - 1) % sampelSteg === 0 && sampleBuffer.length < SAMPLE_SIZE) sampleBuffer.push(results.data);
-        processRow(results.data);
-        results.data = null;
-      },
-      complete: () => {
-        if (sampleBuffer && sampleBuffer.length > 0) {
-          const sensitive = hittaKansligaKolumner(sampleBuffer, capturedHeaders);
-          if (sensitive.length > 0) {
-            parsed.length = 0;
-            rejectFile(sensitive);
-            return;
-          }
-          sampleBuffer.length = 0;
-        }
-        const preambleNote = hdrInfo.line > 0 ? ` · ${hdrInfo.line} försättsrad${hdrInfo.line > 1 ? "er" : ""} överhoppad` : "";
-        finishLoad(`${detectedEnc} · avgränsare "${detectedDelim === "	" ? "TAB" : detectedDelim}"${preambleNote}`);
-      },
-      error: () => failLoad("Fel vid CSV-parsning. Kontrollera filen.")
-    });
-  };
-  _csvReader.readAsArrayBuffer(file);
-}
-function _beskedEfterOversikt(franOversikt) {
-  if (!franOversikt || _aktivFlik() !== "dashboard") return;
-  if (!state.data.length) {
-    _visaFilkortet("upload-cell-data", "file-input-data", "Lönefilen lästes inte in. Beskedet står i lönefilskortet under Filer och kvalitet.");
-    return;
-  }
-  if (document.querySelector("#column-map-panel select.colmap-saknas")) _visaKolumnmappning();
-}
+// src/app/32-kolumnmappning.js
 var KOLUMNMAPPNING_ROLLER = [
   { role: "bas", label: stor(T.niva.en) },
   // Fältet är AID-etiketten; kolumnen i lönefilen heter ofta något annat, och tipset säger det.
@@ -25170,6 +24713,10 @@ function _kolumnval(headers) {
 }
 var _senasteInlasningLyckades = false;
 var _profilBesked = "";
+function _sattInlasningsstatus(lyckades, besked) {
+  if (lyckades !== null && lyckades !== void 0) _senasteInlasningLyckades = lyckades;
+  if (besked !== void 0) _profilBesked = besked;
+}
 var IMPORTPROFIL_STANDARDNAMN = "Vår personallista";
 var IMPORTPROFIL_NAMNFEL = "Profilen sparades inte: namnet ska vara högst 80 tecken och får inte likna ett personnummer.";
 function _profilUrMappning(namn) {
@@ -25415,6 +24962,642 @@ function ritaFilrutor() {
     ip.textContent = t;
     ip.hidden = !t;
   }
+}
+
+// src/app/32-filinlasning.js
+var _RADNR = /* @__PURE__ */ Symbol("radnr");
+var datafilFalt = document.getElementById("file-input-data");
+var dataStatus = (
+  /** @type {HTMLElement} */
+  document.getElementById("data-status")
+);
+function kopplaSlappyta(dropId, inputId) {
+  const drop = document.getElementById(dropId);
+  const inp = document.getElementById(inputId);
+  if (!drop || !inp) return;
+  drop.addEventListener("click", (e) => {
+    if (e.target === inp || inp.contains && inp.contains(
+      /** @type {Node} */
+      e.target
+    )) return;
+    inp.click();
+  });
+  drop.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    drop.classList.add("drag-over");
+  });
+  drop.addEventListener("dragleave", () => drop.classList.remove("drag-over"));
+  drop.addEventListener("drop", (e) => {
+    e.preventDefault();
+    drop.classList.remove("drag-over");
+    if (
+      /** @type {DataTransfer} */
+      e.dataTransfer.files.length
+    ) {
+      inp.files = /** @type {DataTransfer} */
+      e.dataTransfer.files;
+      inp.dispatchEvent(new Event("change"));
+    }
+  });
+}
+function _ritaKansligAvvisning(sensitive) {
+  const list = sensitive.map((s) => `<li><code>${esc(s.col)}</code> – ${esc(s.reason)}</li>`).join("");
+  dataStatus.innerHTML = `<div class="bak-varning-bg-gammal ram-v-3-kritisk rund-6 lh-1_55 marg-t-10 pad-14-16">
+        <strong class="f-kritisk">${ikon("stopp")} Filen avvisad – uttaget är inte gallrat</strong><br>
+        Följande kolumner verkar innehålla personnummer eller namn:
+        <ul class="fs-sm marg-8-0-8-20">${list}</ul>
+        <span class="text-dampad-sm">Ta bort kolumnerna i filen och försök igen. Verktyget kräver endast: ${T.niva.en}, ${T.enhet.en}, månadslön och kön (ålder är valfri). Personnummer och namn ska inte ingå i uttaget.</span>
+    </div>`;
+  dataStatus.className = "status-msg";
+}
+function _harledArbetsvarderingUrData() {
+  const byKey = /* @__PURE__ */ new Map();
+  let count = 0;
+  for (const r of state.data) {
+    if (r.poang == null || !isFinite(r.poang)) continue;
+    const aid = (r.aid || r.yrke || "").toString().trim();
+    if (!aid || !r.bas) continue;
+    const key = aid + "|" + r.bas;
+    if (!byKey.has(key)) {
+      byKey.set(key, r.poang);
+      count++;
+    }
+  }
+  state.arbetsvardering = count > 0 ? { byKey, count, hasBas: true } : null;
+  if (state.likvardighet) state.likvardighet.result = null;
+  return count;
+}
+function glomForraUnderlaget() {
+  _rfUrvalGlom();
+  sattDiagramMarkering(null);
+  nedborrningGlom();
+  _fcGlomKnappresultat();
+  state.forecast.scenarios = { A: null, B: null };
+}
+function _efterInlastData() {
+  if (state.isDemo) {
+    state.profile = { ...STANDARDPROFIL };
+    _hpRensaDemoSkal();
+    state._actionChecklistDone = /* @__PURE__ */ new Set();
+    if (state.policyKalla === "demo") {
+      aterstallReferens();
+      aterstallFilruta("upload-cell-policy", "upload-cell optional", "Valfritt");
+    }
+    if (state.statistikKalla === "demo") _tomStatistik();
+    synkaNamnFalt();
+    _synkaOrgTyp();
+    tillampaProfiletiketter();
+    ritaReferensKort();
+  }
+  const varDemo = state.isDemo;
+  state.isDemo = false;
+  state.demoStort = false;
+  if (varDemo && state.paketInbakat && !state.paket) lasInInbakatPaket();
+  glomForraUnderlaget();
+  _ritaDemoruta();
+  document.getElementById("dashboard-summary").style.display = "grid";
+  const poangCount = _harledArbetsvarderingUrData();
+  _fcRensaParMal();
+  lasUppFlikar();
+  ritaNyckeltal();
+  fyllValjare();
+  ritaLoneoversikt();
+  const bas = hamtaBasIntervall();
+  dataStatus.textContent = `${state.data.length} rader · ${bas.length} BAS`;
+  if (poangCount > 0) dataStatus.textContent += ` · arbetsvärdering: ${poangCount} befattningar (poängen mäter kraven i Likvärdigt arbete)`;
+  dataStatus.className = "status-msg success";
+  markeraFilrutaInlast("upload-cell-data", "Inläst");
+  ritaKravstatus();
+  const reg = korOLSRegression();
+  ritaUnderlagetsKvalitet({ reg });
+  ritaKartlaggningensSteg({ reg });
+  uppdateraDataskyddsbesked();
+  _aterstallInaktivitetstimer();
+  ritaKonsistenskontroll();
+  ritaExtremvarden();
+  ritaValideringsrapport();
+  ritaForhandskontroll();
+  synkaDatakvalitetspanel({ reg });
+  meddelaSkarmlasare(`Datafil inläst: ${state.data.length} personer i ${hamtaBasIntervall().length} ${ordForAntal(hamtaBasIntervall().length, T.niva)}. Analyserna är nu tillgängliga i menyn.`);
+  doljLaddning();
+  _rensaBakgrundsTimers();
+  const DEFER_NOTE = " · förbereder analyser i bakgrunden…";
+  const t1 = setTimeout(() => {
+    const i1 = _bakgrundsTimers.indexOf(t1);
+    if (i1 >= 0) _bakgrundsTimers.splice(i1, 1);
+    if (dataStatus) dataStatus.textContent += DEFER_NOTE;
+    const t2 = setTimeout(() => {
+      const i2 = _bakgrundsTimers.indexOf(t2);
+      if (i2 >= 0) _bakgrundsTimers.splice(i2, 1);
+      try {
+        ritaLoneskillnadPerBas(lsBasVymodell());
+        ritaAlderOchLon("__ALLA__");
+        raknaBootstrapKI();
+        ritaAtgardslista();
+      } finally {
+        if (dataStatus) dataStatus.textContent = dataStatus.textContent.replace(DEFER_NOTE, "");
+        visningNy();
+      }
+    }, 50);
+    _bakgrundsTimers.push(t2);
+  }, 0);
+  _bakgrundsTimers.push(t1);
+}
+var CSV_MALL_RUBRIKER = ["BAS-intervall", "AID", "Manadslon", "Alder", "Kon", "Poang"];
+var XLS_FEL = "Filen är i äldre Excel-format (.xls). Spara om som .xlsx eller .csv och försök igen.";
+function _xlsxTillObjekt(buf, synonymGroups, minHits = 2, profiler = []) {
+  const wb = XLSX.read(new Uint8Array(buf), { type: "array", cellNF: true });
+  const sheetName = wb.SheetNames[0];
+  const ws = wb.Sheets[sheetName];
+  const slut = bladetsSlut(ws);
+  if (!slut) throw new Error("Excel-bladet är tomt.");
+  if (ws["!ref"]) {
+    const omrade = XLSX.utils.decode_range(ws["!ref"]);
+    omrade.e = { r: Math.min(omrade.e.r, slut.r), c: Math.min(omrade.e.c, slut.c) };
+    ws["!ref"] = XLSX.utils.encode_range(omrade);
+  }
+  const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "", blankrows: true });
+  const refOmrade = ws["!ref"] ? XLSX.utils.decode_range(ws["!ref"]) : { s: { r: 0, c: 0 } };
+  const startRad = refOmrade.s.r;
+  const startKol = refOmrade.s.c;
+  if (!grid.length) throw new Error("Excel-bladet är tomt.");
+  const hdrIdx = hittaRubrikrad(grid.map((r) => [r || []]), synonymGroups, minHits, profiler).line;
+  const rubrikrad = (grid[hdrIdx] || []).map((h) => String(h ?? "").trim());
+  const antal = /* @__PURE__ */ Object.create(null), anvanda = new Set(rubrikrad);
+  const headers = rubrikrad.map((h) => {
+    if (!h || !antal[h]) {
+      antal[h] = 1;
+      return h;
+    }
+    let ny, t = antal[h]++;
+    do {
+      ny = h + "_" + t++;
+    } while (anvanda.has(ny));
+    anvanda.add(ny);
+    return ny;
+  });
+  const rows = [];
+  for (let i = hdrIdx + 1; i < grid.length; i++) {
+    const r = grid[i];
+    if (!r || !r.length) continue;
+    const obj = {};
+    let hasValue = false;
+    headers.forEach((h, c) => {
+      if (!h) return;
+      const cell = ws[XLSX.utils.encode_cell({ r: startRad + i, c: startKol + c })];
+      let s;
+      if (cell && cell.t === "n" && cell.z && XLSX.SSF?.is_date?.(cell.z)) {
+        const d = XLSX.SSF.parse_date_code?.(cell.v);
+        s = d && d.y && d.m && d.d ? `${String(d.y).padStart(4, "0")}-${String(d.m).padStart(2, "0")}-${String(d.d).padStart(2, "0")}` : r[c] == null ? "" : String(r[c]);
+      } else {
+        const v = r[c];
+        s = v instanceof Date && !isNaN(v.getTime()) ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}` : v == null ? "" : String(v);
+      }
+      obj[h] = s;
+      if (s.trim() !== "") hasValue = true;
+    });
+    obj[_RADNR] = startRad + i + 1;
+    if (hasValue) rows.push(obj);
+  }
+  return { headers, rows, sheet: sheetName };
+}
+function lasTabellfil(file, synonymGroups, utfall, typ) {
+  const nr = _nyLasning(typ);
+  const callback = (res) => {
+    try {
+      utfall(res);
+    } catch (err) {
+      doljLaddning();
+      rapporteraFel(`inläsningen av ${typ === "stallningstagande" ? "ställningstagandet" : "jämförelsestatistiken"}`, err);
+    } finally {
+      visningNy();
+    }
+  };
+  const storlekFel = filStorlekFel(file.size, typ);
+  if (storlekFel) {
+    callback({ ok: false, error: storlekFel });
+    return;
+  }
+  const reader = new FileReader();
+  reader.onerror = () => {
+    if (_senasteLasning(typ, nr)) callback({ ok: false, error: "Kunde inte läsa filen." });
+  };
+  reader.onload = () => {
+    if (!_senasteLasning(typ, nr)) return;
+    let res;
+    try {
+      const buf = reader.result;
+      const fmt = _gissaTabellformat(new Uint8Array(
+        /** @type {ArrayBuffer} */
+        buf
+      ));
+      if (fmt === "xls-legacy") {
+        res = { ok: false, error: XLS_FEL };
+      } else if (fmt === "xlsx") {
+        const x = _xlsxTillObjekt(
+          /** @type {ArrayBuffer} */
+          buf,
+          synonymGroups
+        );
+        res = { ok: true, format: `Excel (blad "${x.sheet}")`, encoding: "XLSX", headers: x.headers, rows: x.rows };
+      } else {
+        const dec = _avkodaCsv(buf);
+        const hdr = _hittaCsvRubrik(dec.text, synonymGroups);
+        const csvText = hdr.line > 0 ? delaRader(dec.text).slice(hdr.line).join("\n") : dec.text;
+        const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: "greedy", delimiter: hdr.delim });
+        const rows = (parsed.data || []).filter((r) => r && typeof r === "object");
+        const forsatt = hdr.line > 0 ? `, ${hdr.line} försättsrad${hdr.line > 1 ? "er" : ""} överhoppad` : "";
+        res = {
+          ok: true,
+          format: `CSV (avgränsare "${hdr.delim === "	" ? "TAB" : hdr.delim}"${forsatt})`,
+          encoding: dec.encoding,
+          headers: parsed.meta && parsed.meta.fields ? parsed.meta.fields.slice() : [],
+          rows
+        };
+      }
+    } catch (err) {
+      res = { ok: false, error: err && err.message ? err.message : "Kunde inte tolka filen." };
+    }
+    callback(res);
+  };
+  reader.readAsArrayBuffer(file);
+}
+var _filLasningar = {};
+function _nyLasning(typ) {
+  _filLasningar[typ] = (_filLasningar[typ] || 0) + 1;
+  return _filLasningar[typ];
+}
+function _senasteLasning(typ, nr) {
+  return _filLasningar[typ] === nr;
+}
+var _bakgrundsTimers = [];
+function _rensaBakgrundsTimers() {
+  while (_bakgrundsTimers.length) clearTimeout(_bakgrundsTimers.pop());
+}
+function filinlasningRensa() {
+  _rensaBakgrundsTimers();
+  for (const typ of Object.keys(_filLasningar)) _filLasningar[typ] = (_filLasningar[typ] || 0) + 1;
+  _sattInlasningsstatus(false, "");
+}
+function lasInStrukturfil(file, kolumnmappning) {
+  const storlekFel = filStorlekFel(file.size, "lonefil");
+  if (storlekFel) {
+    dataStatus.textContent = storlekFel;
+    dataStatus.className = "status-msg";
+    return;
+  }
+  const nr = _nyLasning("lonefil");
+  const franOversikt = _aktivFlik() === "dashboard";
+  visaLaddning();
+  _sattInlasningsstatus(null, "");
+  let capturedHeaders = null;
+  const SAMPLE_SIZE = 50;
+  let sampleBuffer = [];
+  const parsed = [];
+  const parseStats = {
+    totalRaw: 0,
+    excludedNoBas: 0,
+    excludedZeroLon: 0,
+    excludedMissingKon: 0,
+    // rec.kon tomt eller okänt format
+    invalidLon: 0,
+    // icke-tom men oparsbar lön
+    invalidAlder: 0,
+    // icke-tom men oparsbar ålder
+    invalidAlderUtesluten: 0,
+    // varav rader som ändå uteslöts (räknas inte två gånger i fullständigheten)
+    alderFromBirthYear: 0,
+    // ålder tolkad om från födelseår (transparens)
+    invalidLonExamples: [],
+    // upp till 3 exempel för audit-panelen
+    invalidAlderExamples: [],
+    // upp till 3 exempel
+    missingKonExamples: [],
+    // upp till 3 exempel på okända kön-värden
+    // Rader där fältet för AID-etikett ser ut att innehålla ett personnamn (namnmönster och sällsynt i filen,
+    // sallsyntaNamnrader): bara antalet och de första radnumren (forhandskontrollGranser().namnRadnr), aldrig fältets text.
+    // Sätts när filen är läst (_namnTillStats). Förhandskontrollen varnar på dem.
+    yrkeNamn: 0,
+    yrkeNamnRadnr: []
+  };
+  const fkForsta = [];
+  const fkKon = /* @__PURE__ */ new Map();
+  const FK_RADER = forhandskontrollGranser().antalRader;
+  const namnRaknare = /* @__PURE__ */ new Map();
+  const NAMN_RADNR = forhandskontrollGranser().namnRadnr;
+  const _namnTillStats = () => {
+    const s = sallsyntaNamnrader(namnRaknare, NAMN_RADNR);
+    parseStats.yrkeNamn = s.antal;
+    parseStats.yrkeNamnRadnr = s.radnr;
+    namnRaknare.clear();
+  };
+  let ansvarBedomd = false;
+  const ansvarVarden = [];
+  const tidigareAnsvarKolumn = state.ansvarKolumn;
+  const tidigareImportprofil = state.importprofil;
+  const valjImportprofil = (headers) => {
+    state.importprofil = _importprofilFor(headers);
+  };
+  const tidigareKolumnmappning = state.columnMap;
+  const nyKolumnmappning = kolumnmappning === void 0 ? state.columnMap : kolumnmappning;
+  if (kolumnmappning !== void 0) state.columnMap = nyKolumnmappning;
+  const _aterstallTidigare = () => {
+    state.ansvarKolumn = tidigareAnsvarKolumn;
+    state.importprofil = tidigareImportprofil;
+    state.columnMap = tidigareKolumnmappning;
+  };
+  let rubriker = null;
+  function processRow(row) {
+    if (!rubriker) rubriker = _lonefilensRubriker(capturedHeaders);
+    const falt = (roll) => _faltIRad(row, rubriker, roll);
+    if (!ansvarBedomd) {
+      ansvarBedomd = true;
+      const kol = _hittaAnsvarKolumn(capturedHeaders);
+      state.ansvarKolumn = kol ? { namn: kol } : null;
+    }
+    if (state.ansvarKolumn) ansvarVarden.push(row[state.ansvarKolumn.namn]);
+    const rec = minimeraLonerad(row, rubriker);
+    const truncEx = (v) => {
+      if (v == null) return "(tom)";
+      const s = String(v).trim();
+      if (!s) return "(tom)";
+      return s.length > 24 ? s.slice(0, 24) + "…" : s;
+    };
+    if (rec._lonStatus === "invalid") {
+      parseStats.invalidLon++;
+      if (parseStats.invalidLonExamples.length < 3) {
+        parseStats.invalidLonExamples.push(truncEx(falt("lon")));
+      }
+    }
+    if (rec._alderStatus === "invalid") {
+      parseStats.invalidAlder++;
+      if (parseStats.invalidAlderExamples.length < 3) {
+        parseStats.invalidAlderExamples.push(truncEx(falt("alder")));
+      }
+    }
+    if (rec._alderStatus === "birthyear") parseStats.alderFromBirthYear++;
+    const namnNyckel = yrkeNamnNyckel(falt("yrke"));
+    if (namnNyckel) {
+      const v = namnRaknare.get(namnNyckel) || { antal: 0, radnr: [] };
+      v.antal++;
+      if (v.radnr.length < NAMN_RADNR) v.radnr.push(row[_RADNR] ?? null);
+      namnRaknare.set(namnNyckel, v);
+    }
+    const konOk = typeof rec.kon === "string" && (arKvinna(rec) || arMan(rec));
+    const rawKon = falt("kon");
+    if (!konOk && parseStats.missingKonExamples.length < 3) {
+      parseStats.missingKonExamples.push(truncEx(rawKon));
+    }
+    _fkRaknaKon(fkKon, rawKon, konOk ? arKvinna(rec) ? "kvinna" : "man" : null);
+    let fkRad = null;
+    if (fkForsta.length < FK_RADER) {
+      const poangRa = falt("poang");
+      const ansvarRa = state.ansvarKolumn ? row[state.ansvarKolumn.namn] : void 0;
+      fkRad = {
+        radnr: row[_RADNR] ?? null,
+        anvands: false,
+        ra: { bas: falt("bas"), lon: falt("lon"), alder: falt("alder"), kon: rawKon, poang: poangRa, ansvar: ansvarRa },
+        tolkat: { bas: rec.bas, yrke: rec.yrke, lon: rec.lon, alder: rec.alder, kon: rec.kon, poang: rec.poang, ansvar: rec.ansvarsgrupp },
+        status: {
+          lon: rec._lonStatus,
+          alder: rec._alderStatus,
+          poang: String(poangRa ?? "").trim() === "" ? "empty" : rec.poang == null ? "invalid" : "ok",
+          ansvar: String(ansvarRa ?? "").trim() === "" ? "empty" : tolkaAnsvarskod(ansvarRa) === null ? "invalid" : "ok"
+        }
+      };
+      fkForsta.push(fkRad);
+    }
+    const alderOgiltig = rec._alderStatus === "invalid";
+    delete rec._lonStatus;
+    delete rec._alderStatus;
+    const utesluts = () => {
+      if (alderOgiltig) parseStats.invalidAlderUtesluten++;
+    };
+    if (!rec.bas) {
+      parseStats.excludedNoBas++;
+      utesluts();
+      return;
+    }
+    if (rec.lon <= 0) {
+      parseStats.excludedZeroLon++;
+      utesluts();
+      return;
+    }
+    if (!konOk) {
+      parseStats.excludedMissingKon++;
+      utesluts();
+      return;
+    }
+    rec.radnr = row[_RADNR] ?? null;
+    if (fkRad) fkRad.anvands = true;
+    parsed.push(rec);
+  }
+  function rejectFile(sensitive) {
+    namnRaknare.clear();
+    _aterstallTidigare();
+    sampleBuffer = null;
+    doljLaddning();
+    _ritaKansligAvvisning(sensitive);
+  }
+  function finishLoad(metaText) {
+    sampleBuffer = null;
+    _namnTillStats();
+    let ansvarNot = "";
+    if (state.ansvarKolumn) {
+      const b = _bedomAnsvarKolumn(state.ansvarKolumn.namn, ansvarVarden);
+      if (b.godkand) {
+        state.ansvarKolumn = { namn: b.namn, giltiga: b.giltiga };
+        const antal = (g) => parsed.filter((r) => r.ansvarsgrupp === g).length;
+        ansvarNot = ` · ansvarskod: ${antal("ledning")} med ledningsansvar, ${antal("uppdrag")} med särskilt uppdrag`;
+        const ogiltiga = ansvarVarden.filter((v) => String(v ?? "").trim() !== "" && tolkaAnsvarskod(v) === null).length;
+        if (ogiltiga) ansvarNot += `; ${ogiltiga} ${ogiltiga === 1 ? "ogiltigt värde räknades" : "ogiltiga värden räknades"} som inget särskilt ansvar`;
+      } else {
+        parsed.forEach((r) => {
+          r.ansvarskoder = null;
+          r.ansvarsgrupp = null;
+        });
+        ansvarNot = ` · ansvarskod: kolumnen "${b.namn}" lästes inte (${b.giltiga == null ? "inga värden" : Math.round(b.giltiga * 100) + " % giltiga värden"}, minst 95 % krävs)`;
+        state.ansvarKolumn = null;
+      }
+    }
+    ansvarVarden.length = 0;
+    const saknas = (capturedHeaders || []).length ? _kolumnerSomSaknas(capturedHeaders) : [];
+    if (!parsed.length) {
+      const fkEj = _fkForFil({ forsta: fkForsta, konVarden: fkKon, parseStats, headers: capturedHeaders || [], data: [], filnamn: file ? file.name : null });
+      fkForsta.length = 0;
+      fkKon.clear();
+      _fkSlappVantande();
+      state.forhandskontroll = { ...fkEj, ejInlast: true };
+      ritaForhandskontroll();
+      _aterstallInaktivitetstimer();
+      state.ansvarKolumn = tidigareAnsvarKolumn;
+      state.importprofil = tidigareImportprofil;
+      _sattInlasningsstatus(false);
+      state._lastStructureFile = file;
+      state._dataHeaders = capturedHeaders || [];
+      _visaEjInlast(saknas, parseStats);
+      return;
+    }
+    const fk = _fkForFil({ forsta: fkForsta, konVarden: fkKon, parseStats, headers: capturedHeaders || [], data: parsed, filnamn: file ? file.name : null });
+    fkForsta.length = 0;
+    fkKon.clear();
+    const nyAnsvarKolumn = state.ansvarKolumn, nyImportprofil = state.importprofil;
+    const lasIn = () => {
+      _fkSlappVantande();
+      state.ansvarKolumn = nyAnsvarKolumn;
+      state.importprofil = nyImportprofil;
+      state.columnMap = nyKolumnmappning;
+      state.forhandskontroll = fk;
+      state.data = parsed;
+      state._lastStructureFile = file;
+      state.filnamn = { ...state.filnamn || {}, data: file ? file.name : null };
+      state.dataAudit = parseStats;
+      state._dataHeaders = capturedHeaders || [];
+      _sattInlasningsstatus(true);
+      _efterInlastData();
+      visaKolumnmappningOmBehov();
+      if (dataStatus) {
+        dataStatus.textContent += ` · ${metaText}${ansvarNot}`;
+        if (parseStats.alderFromBirthYear > 0) {
+          dataStatus.textContent += ` · ålder tolkad från födelseår (${parseStats.alderFromBirthYear} ${parseStats.alderFromBirthYear === 1 ? "rad" : "rader"})`;
+        }
+      }
+    };
+    if (state.forhandskontrollStopp) {
+      _aterstallTidigare();
+      _fkPausa(fk, lasIn);
+      return;
+    }
+    lasIn();
+  }
+  function failLoad(msg) {
+    sampleBuffer = null;
+    namnRaknare.clear();
+    _aterstallTidigare();
+    doljLaddning();
+    dataStatus.textContent = msg;
+    dataStatus.className = "status-msg";
+  }
+  let detectedEnc = "UTF-8", detectedDelim = ";";
+  const _csvReader = new FileReader();
+  _csvReader.onerror = () => {
+    if (!_senasteLasning("lonefil", nr)) return;
+    failLoad("Kunde inte läsa filen.");
+    visningNy();
+    _beskedEfterOversikt(franOversikt);
+  };
+  _csvReader.onload = () => {
+    if (!_senasteLasning("lonefil", nr)) return;
+    try {
+      _lasLonefil();
+    } catch (err) {
+      if (state.data === parsed) doljLaddning();
+      else failLoad("Lönefilen lästes inte in: ett internt fel avbröt inläsningen.");
+      rapporteraFel("inläsningen av lönefilen", err);
+    } finally {
+      visningNy();
+      _beskedEfterOversikt(franOversikt);
+    }
+  };
+  const _lasLonefil = () => {
+    const buf = _csvReader.result;
+    const fmt = _gissaTabellformat(new Uint8Array(
+      /** @type {ArrayBuffer} */
+      buf
+    ));
+    if (fmt === "xls-legacy") {
+      failLoad(XLS_FEL);
+      return;
+    }
+    state.columnMap = nyKolumnmappning;
+    if (fmt === "xlsx") {
+      let x;
+      try {
+        x = _xlsxTillObjekt(
+          /** @type {ArrayBuffer} */
+          buf,
+          rubrikgrupper(),
+          2,
+          _importprofilLista()
+        );
+      } catch (err) {
+        failLoad("Kunde inte läsa Excel-filen: " + err.message);
+        return;
+      }
+      capturedHeaders = x.headers.filter((h) => h);
+      valjImportprofil(capturedHeaders);
+      parseStats.totalRaw = x.rows.length;
+      const sensitive = hittaKansligaKolumner(x.rows, capturedHeaders);
+      if (sensitive.length > 0) {
+        rejectFile(sensitive);
+        return;
+      }
+      x.rows.forEach(processRow);
+      x.rows.length = 0;
+      finishLoad(`Excel (blad "${x.sheet}")`);
+      return;
+    }
+    const _dec = _avkodaCsv(buf);
+    detectedEnc = _dec.encoding;
+    const hdrInfo = _hittaCsvRubrik(_dec.text, rubrikgrupper(), 2, _importprofilLista());
+    detectedDelim = hdrInfo.delim || ";";
+    const linjer = delaRader(_dec.text).slice(hdrInfo.line);
+    const csvText = linjer.join("\n");
+    const radLista = [];
+    for (let j = 1; j < linjer.length; j++) if (linjer[j].split(detectedDelim).some((c) => c.replace(/"/g, "").trim() !== "")) radLista.push(hdrInfo.line + j + 1);
+    let radIdx = 0;
+    const sampelSteg = _pnrSampelSteg(radLista.length);
+    Papa.parse(csvText, {
+      header: true,
+      skipEmptyLines: "greedy",
+      delimiter: detectedDelim,
+      step: (results) => {
+        if (!capturedHeaders && results.meta && results.meta.fields) {
+          capturedHeaders = results.meta.fields.slice();
+          valjImportprofil(capturedHeaders);
+        }
+        if (results.data) results.data[_RADNR] = radLista[radIdx++] ?? null;
+        parseStats.totalRaw++;
+        if (results.data && sampleBuffer && (radIdx - 1) % sampelSteg === 0 && sampleBuffer.length < SAMPLE_SIZE) sampleBuffer.push(results.data);
+        processRow(results.data);
+        results.data = null;
+      },
+      complete: (results) => {
+        if (!capturedHeaders && results?.meta?.fields?.length) {
+          capturedHeaders = results.meta.fields.slice();
+          valjImportprofil(capturedHeaders);
+        }
+        if (!capturedHeaders && linjer.length && linjer[0].trim()) {
+          const hdrParsed = Papa.parse(linjer[0], { header: true, delimiter: detectedDelim });
+          if (hdrParsed?.meta?.fields?.length) {
+            capturedHeaders = hdrParsed.meta.fields.slice();
+            valjImportprofil(capturedHeaders);
+          }
+        }
+        if (sampleBuffer && sampleBuffer.length > 0) {
+          const sensitive = hittaKansligaKolumner(sampleBuffer, capturedHeaders);
+          if (sensitive.length > 0) {
+            parsed.length = 0;
+            rejectFile(sensitive);
+            return;
+          }
+          sampleBuffer.length = 0;
+        }
+        const preambleNote = hdrInfo.line > 0 ? ` · ${hdrInfo.line} försättsrad${hdrInfo.line > 1 ? "er" : ""} överhoppad` : "";
+        finishLoad(`${detectedEnc} · avgränsare "${detectedDelim === "	" ? "TAB" : detectedDelim}"${preambleNote}`);
+      },
+      error: () => failLoad("Fel vid CSV-parsning. Kontrollera filen.")
+    });
+  };
+  _csvReader.readAsArrayBuffer(file);
+}
+function _beskedEfterOversikt(franOversikt) {
+  if (!franOversikt || _aktivFlik() !== "dashboard") return;
+  if (!state.data.length) {
+    _visaFilkortet("upload-cell-data", "file-input-data", "Lönefilen lästes inte in. Beskedet står i lönefilskortet under Filer och kvalitet.");
+    return;
+  }
+  if (document.querySelector("#column-map-panel select.colmap-saknas")) _visaKolumnmappning();
 }
 function uppstartFilinlasning() {
   kopplaSlappyta("drop-area-data", "file-input-data");
@@ -28334,7 +28517,7 @@ var AIDBAS_KOL = {
     ["Klassning", "text", (r) => r.klass],
     ["Brukar anses kvinnodominerad", "text", (r) => r.brukar, "brukar"],
     ["Medianlön", "kr", (r) => r.median],
-    ["Lönespridning", "kvot", (r) => r.spridning, "spridning"]
+    ["Lönespridning ((P90 − P10) / median)", "kvot", (r) => r.spridning, "spridning"]
   ],
   sammanfattning: [
     [_AIDBAS_NIVA, "text", (s) => s.bas],
@@ -28706,14 +28889,14 @@ function _excelSkalRader() {
   ];
   for (const g of grupper) for (const s of g.sammanstallning.skal)
     rows.push([
-      g.grupp,
+      neutraliseraCell(g.grupp),
       g.underlag,
       g.antal == null ? "" : g.antal,
       g.skillnadKr == null ? "" : g.skillnadKr,
       s.namn,
       g.utanBelopp ? "" : s.belopp,
       g.utanBelopp ? "" : pct(s.andel),
-      g.utanBelopp ? HP_SKAL_UTAN_BELOPP : s.kommentar || ""
+      g.utanBelopp ? HP_SKAL_UTAN_BELOPP : neutraliseraCell(s.kommentar || "")
     ]);
   rows.push([], ["Sammanställning per kategori"], ["Kategori", "Belopp (kr/mån)", "Andel av skillnaden i grupper med skäl (%)", "Antal grupper"]);
   for (const k of pk.kategorier) rows.push([k.namn, k.summa, pct(k.andel), k.antalGrupper]);
@@ -28728,17 +28911,21 @@ function _excelEgnaRader() {
   const recept = state.rapportTabeller || [];
   if (!recept.length) return null;
   const tal = (v, typ) => v == null || typeof v !== "number" || !isFinite(v) ? v == null ? "" : v : typ === "kr" || typ === "antal" ? Math.round(v) : Math.round(v * 100) / 100;
+  const cell = (v, typ) => {
+    const x = tal(v, typ);
+    return typeof x === "string" ? neutraliseraCell(x) : x;
+  };
   const rows = [["Egna tabeller", `byggda i Tabeller och egna vyer; minsta gruppstorlek ${kTroskel()}: grupper med färre personer redovisas inte`], []];
   for (const r of recept) {
     const tabeller = receptTillTabeller(hamtaData(), r, { k: kTroskel() });
     if (!tabeller.length) {
-      rows.push([r.namn, receptUtanTabellSkal(hamtaData(), r, { k: kTroskel() })], []);
+      rows.push([neutraliseraCell(r.namn), receptUtanTabellSkal(hamtaData(), r, { k: kTroskel() })], []);
       continue;
     }
     for (const t of tabeller) {
-      rows.push([t.rubrik, receptBeskrivning(r)]);
+      rows.push([neutraliseraCell(t.rubrik), receptBeskrivning(r)]);
       rows.push(t.kolumner.map((c) => c.rubrik + (c.typ === "kr" ? " (kr/mån)" : c.typ === "pct1" ? " (%)" : "")));
-      t.rader.forEach((rad) => rows.push(rad.map((v, i) => tal(v, t.kolumner[i].typ))));
+      t.rader.forEach((rad) => rows.push(rad.map((v, i) => cell(v, t.kolumner[i].typ))));
       if (t.not) rows.push([t.not]);
       rows.push([]);
     }
@@ -28757,7 +28944,7 @@ function _excelPerBasRader() {
   for (const i of pb.intervall) {
     rows.push([`${kort} ${i.bas}`, `${i.n} ${i.n === 1 ? "anställd" : "anställda"}, ${kvinnorOchMan(i.nKv, i.nMa, " och ")}, ${i.antalYrken} ${ordForAntal(i.antalYrken, T.enhet)}`]);
     rows.push(["Grupp", "Antal", ...matt.map((m) => RM_MATT[m])]);
-    i.rader.forEach((r) => rows.push([r.namn, r.n == null ? "" : r.n, ...matt.map((m) => tal(r[m]))]));
+    i.rader.forEach((r) => rows.push([neutraliseraCell(r.namn), r.n == null ? "" : r.n, ...matt.map((m) => tal(r[m]))]));
     if (i.utelamnade.length) rows.push([`Redovisas inte (färre än ${pb.k} ${personOrd(pb.k)}): ${i.utelamnade.join(", ")}`]);
     if (!i.konVisas) rows.push([`Kvinnor och män redovisas inte var för sig: ett kön har färre än ${pb.k} ${personOrd(pb.k)}`]);
     undertryckNoter.intervall(i).forEach((t) => rows.push([t]));
@@ -28768,7 +28955,7 @@ function _excelPerBasRader() {
     const medAlder = pb.harAlder !== false;
     rows.push([`Löneskillnader inom likvärdigt arbete, per ${per}`]);
     rows.push(["BAS", "Antal", "Medellön alla", "Medellön män", "Medellön kvinnor", "Kvinnors medellön i % av mäns", "Andel kvinnor (%)", ...medAlder ? ["Medelålder alla", "Medelålder män", "Medelålder kvinnor"] : []]);
-    pb.konsgap.rader.forEach((r) => rows.push([r.bas, r.n, tal(r.medel), tal(r.medelMa), tal(r.medelKv), pct(r.kvot), pct(r.andelKv), ...medAlder ? [tal(r.alder), tal(r.alderMa), tal(r.alderKv)] : []]));
+    pb.konsgap.rader.forEach((r) => rows.push([neutraliseraCell(r.bas), r.n, tal(r.medel), tal(r.medelMa), tal(r.medelKv), pct(r.kvot), pct(r.andelKv), ...medAlder ? [tal(r.alder), tal(r.alderMa), tal(r.alderKv)] : []]));
     undertryckNoter.konsgap.forEach((t) => rows.push([t]));
     rows.push([]);
   }
@@ -28776,7 +28963,7 @@ function _excelPerBasRader() {
   if (pb.aldersgrupper) {
     rows.push([`Löneskillnader i åldersgrupper, per ${per}`]);
     rows.push(["BAS", "Antal", "Medelålder", "Medellön alla", ...pb.aldersgrupper.grupper.map((g) => `Medellön ${g} år`)]);
-    pb.aldersgrupper.rader.forEach((r) => rows.push([r.bas, r.n, tal(r.alder), tal(r.medel), ...r.perGrupp.map(tal)]));
+    pb.aldersgrupper.rader.forEach((r) => rows.push([neutraliseraCell(r.bas), r.n, tal(r.alder), tal(r.medel), ...r.perGrupp.map(tal)]));
     undertryckNoter.aldersgrupper.forEach((t) => rows.push([t]));
   }
   return rows;
@@ -28788,7 +28975,7 @@ function _excelDiagramBlad() {
     [`Kvinnors och mäns lön per ${T.niva.en} (översiktstabellen i Lönestruktur)`],
     [],
     [stor(T.niva.en), "Antal kvinnor", "Antal män", "Median kvinnor (kr)", "Median män (kr)", "Skillnad (kr)", "Kvinnors median i % av mäns", "Konfidensintervall 95 %, nedre", "Konfidensintervall 95 %, övre", "Status", _STS_DIR_KOLUMN],
-    ...bas.map((o) => [o.bas, o.nKv, o.nMa, Math.round(o.medKv), Math.round(o.medMa), Math.round(o.medKv - o.medMa), r1(o.gap), o.ci ? r1(o.ci.lo) : "", o.ci ? r1(o.ci.hi) : "", _laOversiktStatus(o).serie, direktivMarkering(o.gap) ? _STS_DIR_ETIKETT : ""]),
+    ...bas.map((o) => [neutraliseraCell(o.bas), o.nKv, o.nMa, Math.round(o.medKv), Math.round(o.medMa), Math.round(o.medKv - o.medMa), r1(o.gap), o.ci ? r1(o.ci.lo) : "", o.ci ? r1(o.ci.hi) : "", _laOversiktStatus(o).serie, direktivMarkering(o.gap) ? _STS_DIR_ETIKETT : ""]),
     [],
     [`Status: Värt att granska = konfidensintervallet utesluter 100 % och skillnaden är minst 3 % (verktygets storleksgräns). ${_STS_DIR_KOLUMN}: ${_STS_DIR_TIPS}`]
   ]]);
@@ -28798,7 +28985,7 @@ function _excelDiagramBlad() {
     [`En rad per ${T.enhet.en} och ${T.niva.en} där både kvinnor och män är minst ${k}. Gränserna är de 95-procentiga för gruppens storlek.`],
     [],
     [stor(T.enhet.en), stor(T.niva.en), "Antal kvinnor", "Antal män", "Kvinnors median i % av mäns", "Gräns, nedre", "Gräns, övre", "Mot gränserna"],
-    ...tratt.punkter.map((p) => [p.yrke, p.bas, p.nKv, p.nMa, r1(p.kvot), r1(p.gransLag), r1(p.gransHog), p.utanfor ? "Utanför gränserna" : "Inom gränserna"]),
+    ...tratt.punkter.map((p) => [neutraliseraCell(p.yrke), neutraliseraCell(p.bas), p.nKv, p.nMa, r1(p.kvot), r1(p.gransLag), r1(p.gransHog), p.utanfor ? "Utanför gränserna" : "Inom gränserna"]),
     [],
     ["Bladet visar gränserna, inte statusen: statusen per grupp står i bladen EU-lönekartläggning och Lika arbete AID x BAS och väger samman gränserna med storleken, minst 3 %."]
   ]]);
@@ -28970,8 +29157,8 @@ function _exportJPAProtokollExport() {
     ["", ""],
     ["Genererad", localDate + " " + now.toLocaleTimeString("sv-SE")],
     ["Verktyg", verktygMedVersion()],
-    ["Aktiv profil", state.profile.name],
-    ["Jämförelseinstitution", profileLabel],
+    ["Aktiv profil", neutraliseraCell(state.profile.name)],
+    ["Jämförelseinstitution", neutraliseraCell(profileLabel)],
     ["", ""],
     ["— OMFATTNING —", ""],
     ["Totalt antal personer i underlaget", d.length],
@@ -29041,8 +29228,8 @@ function _exportJPAProtokollExport() {
     jpaYrken.forEach((j, idx) => {
       yrkenRows.push([
         idx + 1,
-        j.yrke,
-        j.bas ?? "",
+        neutraliseraCell(j.yrke),
+        neutraliseraCell(j.bas ?? ""),
         j.tot,
         j.nKv,
         j.nMa,
@@ -29122,7 +29309,7 @@ function _exportJPAProtokollExport() {
     jpaBas.forEach((b, idx) => {
       basRows.push([
         idx + 1,
-        b.bas,
+        neutraliseraCell(b.bas),
         b.n,
         b.kvN,
         b.maN,
@@ -29213,14 +29400,14 @@ function _exportJPAProtokollExport() {
     const lvRows = [lvHeader];
     lvRedovisning.par.forEach((p, i) => lvRows.push([
       i + 1,
-      p.kvAid,
-      p.kvLabel,
-      p.kvBas,
+      neutraliseraCell(p.kvAid),
+      neutraliseraCell(p.kvLabel),
+      neutraliseraCell(p.kvBas),
       p.kvN,
       +p.kvKvinnoPct.toFixed(1),
       Math.round(p.kvMedian),
-      p.maAid,
-      p.maLabel,
+      neutraliseraCell(p.maAid),
+      neutraliseraCell(p.maLabel),
       +p.maKvAndel.toFixed(1),
       konsklassOrd(p.maKlass),
       p.maN != null ? p.maN : "—",
@@ -30495,7 +30682,7 @@ function _rensaVidInaktivitet() {
   _rensaAllData();
   if (hadData) {
     const notice = document.createElement("div");
-    notice.style.cssText = `position:fixed; top:20px; right:20px; background:${FARG.text}; color:white; padding:14px 18px; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,0.25); z-index:99999; max-width:340px; font-size:0.88rem; line-height:1.5;`;
+    notice.style.cssText = `position:fixed; top:20px; right:20px; background:${FARG.text}; color:var(--on-primary, #fff); padding:14px 18px; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,0.25); z-index:99999; max-width:340px; font-size:0.88rem; line-height:1.5;`;
     notice.innerHTML = `<strong>${ikon("klocka")} Sessionen rensades</strong><br>Av säkerhetsskäl har all data raderats efter inaktivitet. Läs in filerna på nytt för att fortsätta. <button data-dismiss-parent class="bak-transparent ram-1-white rund-4 farg-white pekare marg-v-8 pad-2-8">OK</button>`;
     document.body.appendChild(notice);
     setTimeout(() => {
@@ -30842,7 +31029,7 @@ function ritaValideringsrapport() {
                 ${outliers.length > 0 ? `<div class="dvr-row warn"><span><span class="dvr-icon">${ikon("statusVarning")}</span>Extremvärden (mer än 3 standardavvikelser):</span><span class="dvr-value">${outliers.length}</span></div>` : `<div class="dvr-row ok"><span><span class="dvr-icon">${ikon("bock")}</span>Inga extremvärden (mer än 3 standardavvikelser)</span><span></span></div>`}
                 ${singleSexBas > 0 ? `<div class="dvr-row warn"><span><span class="dvr-icon">${ikon("statusVarning")}</span>Enkönade BAS:</span><span class="dvr-value">${singleSexBas}</span></div>` : `<div class="dvr-row ok"><span><span class="dvr-icon">${ikon("bock")}</span>Alla BAS har båda kön</span><span></span></div>`}
                 ${kMaskedBas > 0 ? `<div class="dvr-row ok"><span><span class="dvr-icon">${ikon("las")}</span>BAS under minsta gruppstorlek (n&lt;${kInstalld()}, redovisas inte i exporterna):</span><span class="dvr-value">${kMaskedBas}</span></div>` : ""}
-                <div class="text-dampad-xs lh-1_4 marg-t-6">${outliers.length > 0 ? "Granska Outliers-detektorn nedan för detaljer." : "Inga uppenbara registerfel hittades."}</div>
+                <div class="text-dampad-xs lh-1_4 marg-t-6">${outliers.length > 0 ? "Granska extremvärdena nedan för detaljer." : "Inga uppenbara registerfel hittades."}</div>
             </div>
 
             <div class="dvr-section">
@@ -32534,7 +32721,7 @@ SHA-256:    Se <code>RELEASE.txt</code> i utvecklingsmappen för verifiering
         <h3>Tredjepartsbibliotek</h3>
         <table>
             <tr><th>Bibliotek</th><th>Version</th><th>Licens</th><th>Användning</th></tr>
-            <tr><td>PapaParse</td><td>5.7.0</td><td>MIT</td><td>CSV-parsning</td></tr>
+            <tr><td>PapaParse</td><td>5.7.1</td><td>MIT</td><td>CSV-parsning</td></tr>
             <tr><td>SheetJS Community (mini)</td><td>0.20.3</td><td>Apache 2.0</td><td>Excel read/write</td></tr>
             <tr><td>D3</td><td>7.9.2</td><td>ISC</td><td>Diagram</td></tr>
             <tr><td>JSZip</td><td>3.10.2</td><td>MIT</td><td>ZIP-export och Word-utkastet (.docx)</td></tr>
@@ -33718,24 +33905,23 @@ function hamtaData() {
   return state.data;
 }
 function hamtaBasIntervall() {
-  return [...new Set(hamtaData().map((d) => d.bas))].sort();
+  return [...new Set(hamtaData().map((d) => d.bas))].sort((a, b) => String(a).localeCompare(String(b), "sv", { numeric: true }));
 }
 function policyFor(aid, bas) {
   const pol = state.policy || [];
   if (!pol.length) return null;
   const a = aid == null || aid === "" ? null : String(aid).trim();
   const b = bas == null || bas === "" ? null : String(bas).trim();
-  let hit = null;
   if (a && b) {
-    hit = pol.find((p) => p.aid === a && p.bas === b);
+    const hit = pol.find((p) => p.aid === a && p.bas === b);
     if (hit) return hit;
   }
   if (a) {
-    hit = pol.find((p) => p.aid === a && !p.bas);
+    const hit = pol.find((p) => p.aid === a && !p.bas);
     if (hit) return hit;
   }
   if (b) {
-    hit = pol.find((p) => p.bas === b && !p.aid);
+    const hit = pol.find((p) => p.bas === b && !p.aid);
     if (hit) return hit;
   }
   return null;
@@ -33895,10 +34081,13 @@ function _kopieraMatrisTillUrklipp(rows, btn, { undantag = "" } = {}) {
   kopieraTextTillUrklipp(tsv, () => {
     meddelaSkarmlasare("Tabellen är kopierad.");
     if (btn) {
-      const o = btn.innerHTML;
+      if (!btn._kopieraNoder) btn._kopieraNoder = [...btn.childNodes];
+      clearTimeout(btn._kopieraTimer);
       btn.textContent = "Kopierad";
-      setTimeout(() => {
-        btn.innerHTML = o;
+      btn._kopieraTimer = setTimeout(() => {
+        btn.replaceChildren(...btn._kopieraNoder);
+        delete btn._kopieraNoder;
+        delete btn._kopieraTimer;
       }, 1500);
     }
   }, "Webbläsaren tillät inte kopieringen. Använd knappen CSV i stället.");
@@ -34083,6 +34272,718 @@ function uppstartHjalpfunktioner() {
   document.querySelectorAll(".dold").forEach((el) => {
     el.style.display = "none";
   });
+}
+
+// src/app/10-diagramurval.js
+function _rfZoomad(el, figur) {
+  const z = el && el._rfZoom, f = figur || _rfGrundfigur(el);
+  return z && f ? { ...f, x: { ...f.x, doman: z.x }, y: { ...f.y, doman: z.y } } : f;
+}
+function _rfZooma(el) {
+  const o = el && el._rfPensel && el._rfPensel.omfang;
+  if (!o) return;
+  const luft = ([a, b], log) => {
+    if (log) return [a / 1.06, b * 1.06];
+    const d = (b - a) * 0.04 || Math.abs(a) * 0.05 || 1;
+    return [a - d, b + d];
+  };
+  const bas = _rfGrundfigur(el);
+  el._rfZoom = { x: luft(o.x, bas.x.skala === "log"), y: luft(o.y, bas.y.skala === "log") };
+  try {
+    _rfRitaOm(el);
+  } catch (e) {
+    delete el._rfZoom;
+    _rfVisaFel(el, e);
+    return;
+  }
+  _rfZoomNot(el, true);
+}
+function _rfZoomAterstall(el) {
+  if (!el || !el._rfZoom) return;
+  delete el._rfZoom;
+  _rfZoomNot(el, false);
+  try {
+    _rfRitaOm(el);
+  } catch (e) {
+    _rfVisaFel(el, e);
+  }
+}
+function _rfZoomNot(el, visa) {
+  let not = el._rfZoomNotEl;
+  if (!visa) {
+    if (not) not.remove();
+    delete el._rfZoomNotEl;
+    return;
+  }
+  if (!not) {
+    not = document.createElement("p");
+    not.className = "k-mask-note";
+    not.setAttribute("role", "status");
+    not.setAttribute("data-rf", "zoom");
+    not.textContent = "Diagrammet visar ett utsnitt. ";
+    not.appendChild(_rfNotKnapp("Visa hela diagrammet", () => _rfZoomAterstall(el)));
+    el.insertAdjacentElement("afterend", not);
+    el._rfZoomNotEl = not;
+  }
+}
+function _rfZoomGlom(el) {
+  delete el._rfZoom;
+  _rfZoomNot(el, false);
+}
+function _rfZoomSpara() {
+  return new Map([..._rfBehallare].filter((el) => el._rfZoom && el.id).map((el) => [el.id, el._rfZoom]));
+}
+function _rfZoomAterge(sparade) {
+  for (const [id, z] of sparade) {
+    const el = document.getElementById(id);
+    if (!el || !_rfBehallare.has(el) || !el._figur || el._rfZoom) continue;
+    el._rfZoom = z;
+    try {
+      _rfRitaOm(el);
+    } catch (e) {
+      delete el._rfZoom;
+      _rfVisaFel(el, e);
+      continue;
+    }
+    _rfZoomNot(el, true);
+  }
+}
+var _rfUrvalMinne = /* @__PURE__ */ new Map();
+function _rfUrvalGlom() {
+  _rfUrvalMinne.clear();
+}
+function _rfUrvalNyckel(el, u) {
+  return `${el.id}|${u.falt}`;
+}
+function _rfUrvalTomtFilter() {
+  return { kategori: /* @__PURE__ */ new Map(), intervall: /* @__PURE__ */ new Map() };
+}
+function _rfUrvalKopia(f) {
+  const ut = _rfUrvalTomtFilter();
+  if (f && f.kategori) for (const [k, v] of f.kategori) ut.kategori.set(k, new Set(v));
+  if (f && f.intervall) for (const [k, v] of f.intervall) ut.intervall.set(k, { ...v });
+  return ut;
+}
+function _rfUrvalAktivt(f) {
+  return !!f && ([...f.kategori ? f.kategori.values() : []].some((s) => s.size > 0) || !!(f.intervall && f.intervall.size));
+}
+function _rfUrvalDoljerAllt(el) {
+  const f = el._figurFilter, figur = _rfVisad(el);
+  if (!_rfUrvalAktivt(f)) return false;
+  const visaSma = !!(el._figurVal && el._figurVal.visaSma);
+  for (const l of figur.lager) for (const d of l.data) if (d && (visaSma || !d.liten) && !arBortvald(figur, f, d)) return false;
+  return true;
+}
+function _rfUrvalLasTal(text) {
+  const r = tolkaTalStrikt(String(text == null ? "" : text).replace(/−/g, "-"));
+  if (r.status === "empty") return null;
+  return r.status === "ok" && isFinite(r.value) ? r.value : NaN;
+}
+function _rfUrvalTalText(v) {
+  return typeof v === "number" && isFinite(v) ? String(v).replace(".", ",") : "";
+}
+function _rfUrvalSatt(el) {
+  const figur = el._figur, visaSma = !!el._figurVal.visaSma;
+  const filter = _rfUrvalTomtFilter(), dims = [];
+  if (el.id) {
+    for (const u of urvalLista(figur)) {
+      const minne = _rfUrvalMinne.get(_rfUrvalNyckel(el, u));
+      if (u.typ === "intervall") {
+        const spann = urvalSpann(figur, u, { visaSma });
+        if (!spann) continue;
+        dims.push({ u, spann });
+        const g = minne && !(minne instanceof Set) ? minne : null;
+        if (g && (g.min != null || g.max != null)) filter.intervall.set(u.falt, { min: g.min, max: g.max });
+      } else {
+        const varden = urvalVarden(figur, u, { visaSma });
+        if (varden.length < 2) continue;
+        dims.push({ u, varden, lista: urvalSomLista(u, varden.length) });
+        const bort = minne instanceof Set ? varden.filter((v) => minne.has(v)) : [];
+        filter.kategori.set(u.falt, new Set(bort.length < varden.length ? bort : []));
+      }
+    }
+  }
+  el._figurFilter = filter;
+  el._rfUrvalFel = /* @__PURE__ */ new Map();
+  if (dims.length) el._rfUrvalDim = dims;
+  else delete el._rfUrvalDim;
+}
+function _rfUrvalMinnas(el, o) {
+  if (!el.id) return;
+  const nyckel = _rfUrvalNyckel(el, o.u), f = el._figurFilter;
+  if (o.u.typ === "intervall") {
+    const g = f.intervall.get(o.u.falt);
+    if (g) _rfUrvalMinne.set(nyckel, { ...g });
+    else _rfUrvalMinne.delete(nyckel);
+    return;
+  }
+  const forra = _rfUrvalMinne.get(nyckel);
+  const ny = new Set(forra instanceof Set ? [...forra].filter((v) => !o.varden.includes(v)) : []);
+  for (const v of f.kategori.get(o.u.falt) || []) ny.add(v);
+  if (ny.size) _rfUrvalMinne.set(nyckel, ny);
+  else _rfUrvalMinne.delete(nyckel);
+}
+var _RF_URVAL_FOKUS = ["data-urval", "data-urval-grans", "data-urval-sok", "data-urval-summering", "data-urval-markera"];
+function _rfUrvalFokus(rader) {
+  const a = document.activeElement;
+  const rad = a && rader.find((r) => r.contains(a));
+  if (!rad) return null;
+  const attr = _RF_URVAL_FOKUS.find((n) => a.hasAttribute(n));
+  return { falt: rad.getAttribute("data-urval-falt"), alla: a.hasAttribute("data-urval-alla"), underlagAlla: a.hasAttribute("data-underlag-alla"), attr, varde: attr ? a.getAttribute(attr) : null };
+}
+function _rfUrvalListLage(rader) {
+  const ut = /* @__PURE__ */ new Map();
+  for (const r of rader) {
+    const d = r.querySelector("details[data-urval-lista]"), sok = r.querySelector("input[data-urval-sok]");
+    if (d) ut.set(r.getAttribute("data-urval-falt"), { oppen: (
+      /** @type {HTMLDetailsElement} */
+      d.open
+    ), sok: sok ? (
+      /** @type {HTMLInputElement} */
+      sok.value
+    ) : "" });
+  }
+  return ut;
+}
+function _rfUrvalSokNorm(t) {
+  return String(t == null ? "" : t).toLocaleLowerCase("sv").replace(/\s+/g, " ").trim();
+}
+function _rfUrvalRadBas(o) {
+  const rad = document.createElement("div");
+  rad.className = "diagram-urval";
+  rad.setAttribute("role", "group");
+  rad.setAttribute("aria-label", o.underlag ? `Räkna för ${namnIMening(o.u.namn)}` : `Visa ${o.u.namn}`);
+  rad.setAttribute("data-urval-falt", _rfUrvalRadNyckel(o));
+  if (o.underlag) rad.setAttribute("data-underlag", o.u.falt);
+  return rad;
+}
+function _rfUrvalRadNyckel(o) {
+  return o.underlag ? `underlag:${o.u.falt}` : o.u.falt;
+}
+function _rfUrvalEtikett(el, o, v) {
+  if (!o.underlag) return urvalEtikett(el._figur, o.u, v);
+  return typeof o.u.etikett === "string" ? o.u.etikett.split("{v}").join(String(v)) : String(v);
+}
+function _rfUrvalBort(el, o) {
+  const m = o.underlag ? el._rfUnderlagFilter : el._figurFilter && el._figurFilter.kategori;
+  return m && m.get(o.u.falt) || /* @__PURE__ */ new Set();
+}
+function _rfUrvalKategoriRad(el, o) {
+  const rad = _rfUrvalRadBas(o);
+  if (o.underlag) {
+    const rubrik = document.createElement("span");
+    rubrik.className = "diagram-urval-namn";
+    rubrik.setAttribute("aria-hidden", "true");
+    rubrik.textContent = `Räkna för ${namnIMening(o.u.namn)}`;
+    rad.appendChild(rubrik);
+  }
+  for (const v of o.varden) {
+    const b = _rfNotKnapp(_rfUrvalEtikett(el, o, v), () => _rfUrvalVaxla(el, o, v));
+    b.setAttribute("data-urval", v);
+    rad.appendChild(b);
+  }
+  _rfUnderlagUtelamnade(rad, o);
+  return rad;
+}
+function _rfUrvalListaRad(el, o, lage2) {
+  const rad = _rfUrvalRadBas(o);
+  const det = document.createElement("details");
+  det.className = "diagram-urval-lista";
+  det.setAttribute("data-urval-lista", "");
+  if (lage2 && lage2.oppen) det.open = true;
+  const sum = document.createElement("summary");
+  sum.setAttribute("data-urval-summering", "");
+  det.appendChild(sum);
+  const verktyg = document.createElement("div");
+  verktyg.className = "diagram-urval-listverktyg";
+  const sok = document.createElement("input");
+  sok.type = "search";
+  sok.className = "form-select diagram-urval-sok";
+  sok.autocomplete = "off";
+  sok.spellcheck = false;
+  sok.setAttribute("data-urval-sok", "");
+  const namnSma = /^\p{Lu}\p{Lu}/u.test(o.u.namn) ? o.u.namn : o.u.namn.charAt(0).toLocaleLowerCase("sv") + o.u.namn.slice(1);
+  sok.setAttribute("aria-label", `Sök ${namnSma}`);
+  sok.placeholder = "Sök";
+  sok.value = lage2 && lage2.sok ? lage2.sok : "";
+  verktyg.appendChild(sok);
+  for (const vad of ["alla", "inga"]) {
+    const b = _rfNotKnapp("", () => _rfUrvalMarkera(el, o, rad, vad === "alla"));
+    b.setAttribute("data-urval-markera", vad);
+    verktyg.appendChild(b);
+  }
+  const traffar = document.createElement("span");
+  traffar.className = "diagram-urval-traffar";
+  traffar.setAttribute("aria-live", "polite");
+  verktyg.appendChild(traffar);
+  det.appendChild(verktyg);
+  const poster = document.createElement("ul");
+  poster.className = "diagram-urval-poster";
+  for (const v of o.varden) {
+    const li = document.createElement("li"), etikett2 = document.createElement("label"), ruta = document.createElement("input");
+    ruta.type = "checkbox";
+    ruta.setAttribute("data-urval", v);
+    ruta.addEventListener("change", () => _rfUrvalVaxla(el, o, v));
+    const text = document.createElement("span");
+    text.textContent = _rfUrvalEtikett(el, o, v);
+    etikett2.append(ruta, text);
+    li.appendChild(etikett2);
+    poster.appendChild(li);
+  }
+  det.appendChild(poster);
+  rad.appendChild(det);
+  _rfUnderlagUtelamnade(rad, o);
+  sok.addEventListener("input", () => _rfUrvalSok(rad));
+  _rfUrvalSok(rad);
+  return rad;
+}
+function _rfUrvalSok(rad) {
+  const sok = (
+    /** @type {HTMLInputElement|null} */
+    rad.querySelector("input[data-urval-sok]")
+  );
+  const q = _rfUrvalSokNorm(sok ? sok.value : "");
+  let traff = 0, alla = 0;
+  for (const li of rad.querySelectorAll(".diagram-urval-poster > li")) {
+    const visa = !q || _rfUrvalSokNorm(li.textContent).includes(q);
+    li.hidden = !visa;
+    alla++;
+    if (visa) traff++;
+  }
+  const knapp = (vad) => rad.querySelector(`[data-urval-markera="${vad}"]`);
+  const ma = knapp("alla"), av = knapp("inga");
+  if (ma) ma.textContent = q ? "Markera träffarna" : "Markera alla";
+  if (av) av.textContent = q ? "Avmarkera träffarna" : "Avmarkera alla";
+  for (const b of [ma, av]) if (b) b.disabled = !traff;
+  const t = rad.querySelector(".diagram-urval-traffar");
+  if (t) t.textContent = q ? `${talformat(traff, "antal")} av ${talformat(alla, "antal")} träffar` : "";
+}
+function _rfUrvalMarkera(el, o, rad, visa) {
+  if (o.underlag) {
+    const synliga = [...rad.querySelectorAll(".diagram-urval-poster > li")].filter((li) => !/** @type {HTMLElement} */
+    li.hidden).map((li) => li.querySelector("input[data-urval]")?.getAttribute("data-urval")).filter((v) => v != null);
+    _rfUnderlagAndra(el, o, (bort2) => {
+      for (const v of synliga) {
+        if (visa) bort2.delete(v);
+        else bort2.add(v);
+      }
+    }, { markera: visa ? "alla" : "inga" });
+    return;
+  }
+  const f = el._figurFilter;
+  if (!f) return;
+  const bort = f.kategori.get(o.u.falt) || /* @__PURE__ */ new Set();
+  f.kategori.set(o.u.falt, bort);
+  const fore = bort.size;
+  let andrat = false;
+  for (const li of rad.querySelectorAll(".diagram-urval-poster > li")) {
+    if (
+      /** @type {HTMLElement} */
+      li.hidden
+    ) continue;
+    const ruta = li.querySelector("input[data-urval]"), v = ruta ? ruta.getAttribute("data-urval") : null;
+    if (v == null) continue;
+    if (visa && bort.has(v)) {
+      bort.delete(v);
+      andrat = true;
+    } else if (!visa && !bort.has(v)) {
+      bort.add(v);
+      andrat = true;
+    }
+  }
+  if (!andrat && bort.size === fore) return;
+  _rfUrvalMinnas(el, o);
+  _rfRitaSakert(el);
+  _rfUrvalUppdatera(el);
+}
+function _rfUrvalIntervallRad(el, o) {
+  const rad = document.createElement("div");
+  rad.className = "diagram-urval";
+  rad.setAttribute("role", "group");
+  rad.setAttribute("aria-label", o.u.namn);
+  rad.setAttribute("data-urval-falt", o.u.falt);
+  const namn = document.createElement("span");
+  namn.className = "diagram-urval-namn";
+  namn.setAttribute("aria-hidden", "true");
+  namn.textContent = o.u.namn;
+  rad.appendChild(namn);
+  const g = el._figurFilter.intervall.get(o.u.falt);
+  for (const [grans, text] of [["min", "Minst"], ["max", "Högst"]]) {
+    const etikett2 = document.createElement("label");
+    etikett2.className = "diagram-urval-grans";
+    etikett2.appendChild(document.createTextNode(`${text} `));
+    const falt = document.createElement("input");
+    falt.type = "text";
+    falt.inputMode = "decimal";
+    falt.autocomplete = "off";
+    falt.className = "form-select";
+    falt.setAttribute("data-urval-grans", grans);
+    falt.setAttribute("aria-label", `${o.u.namn}, ${text.toLowerCase()}`);
+    falt.placeholder = talformat(o.spann[grans], o.u.format, { enhet: false });
+    falt.value = g ? _rfUrvalTalText(g[grans]) : "";
+    falt.addEventListener("change", () => _rfUrvalAndraIntervall(el, o, rad, falt));
+    etikett2.appendChild(falt);
+    rad.appendChild(etikett2);
+  }
+  return rad;
+}
+function _rfUrvalAntalAktiva(el) {
+  const f = el._figurFilter || _rfUrvalTomtFilter();
+  let n = 0;
+  for (const o of [...el._rfUnderlagDim || [], ...el._rfUrvalDim || []]) {
+    if (o.u.typ === "intervall") {
+      const g = f.intervall.get(o.u.falt);
+      if (g && (g.min != null && g.min > o.spann.min || g.max != null && g.max < o.spann.max)) n++;
+    } else if (_rfUrvalBort(el, o).size) n++;
+  }
+  return n;
+}
+function _rfUrvalFilterRubrik(rubrik, n) {
+  const ord = document.createElement("strong");
+  ord.textContent = "Filter";
+  rubrik.replaceChildren(ord, `: ${n === 0 ? "inga" : n === 1 ? "1 aktivt" : `${talformat(n, "antal")} aktiva`}`);
+}
+function _rfUrvalVisa(el) {
+  const forra = el._rfUrvalRader || [];
+  const forraFilter = el._rfUrvalFilterEl || null;
+  const fokus = _rfUrvalFokus(forra);
+  const listor = _rfUrvalListLage(forra);
+  for (const r of forra) r.remove();
+  if (forraFilter) forraFilter.remove();
+  delete el._rfUrvalRader;
+  delete el._rfUrvalFilterEl;
+  const und = el._rfUnderlagDim || [], dims = el._rfUrvalDim || [];
+  if ((und.length || dims.length) && el.parentNode) {
+    const bygg = (o) => o.u.typ === "intervall" ? _rfUrvalIntervallRad(el, o) : o.lista ? _rfUrvalListaRad(el, o, listor.get(_rfUrvalRadNyckel(o))) : _rfUrvalKategoriRad(el, o);
+    const underlagRader = und.map(bygg), filterRader = dims.map(bygg);
+    let alla = null;
+    let underlagAlla = null;
+    if (underlagRader.length) {
+      const k = _rfNotKnapp("Räkna för alla", () => _rfUnderlagAlla(el));
+      k.setAttribute("data-underlag-alla", "");
+      underlagRader[underlagRader.length - 1].appendChild(k);
+      underlagAlla = k;
+    }
+    if (filterRader.length) {
+      const k = _rfNotKnapp("Visa alla", () => _rfUrvalVisaAlla(el));
+      k.setAttribute("data-urval-alla", "");
+      filterRader[filterRader.length - 1].appendChild(k);
+      alla = k;
+    }
+    const rader = [...underlagRader, ...filterRader];
+    const filter = document.createElement("div");
+    filter.className = "diagram-filter";
+    filter.setAttribute("data-urval-filter", "");
+    const rubrik = document.createElement("p");
+    rubrik.className = "diagram-filter-rubrik";
+    rubrik.setAttribute("data-urval-filtersummering", "");
+    filter.appendChild(rubrik);
+    for (const r of rader) filter.appendChild(r);
+    el.insertAdjacentElement("beforebegin", filter);
+    el._rfUrvalRader = rader;
+    el._rfUrvalFilterEl = filter;
+    if (fokus) {
+      const rad = rader.find((r) => r.getAttribute("data-urval-falt") === fokus.falt);
+      const mal = fokus.alla ? alla : fokus.underlagAlla ? underlagAlla : rad && fokus.attr ? [...rad.querySelectorAll(`[${fokus.attr}]`)].find((k) => k.getAttribute(fokus.attr) === fokus.varde) : null;
+      if (mal && !/** @type {HTMLElement} */
+      mal.hidden) mal.focus();
+    }
+  }
+  _rfUrvalUppdatera(el);
+}
+function _rfUrvalUppdatera(el) {
+  const f = el._figurFilter || _rfUrvalTomtFilter();
+  const avvisad = el._rfUnderlagAvvisad || null;
+  for (const o of [...el._rfUnderlagDim || [], ...el._rfUrvalDim || []]) {
+    if (o.u.typ === "intervall") continue;
+    const rad = (el._rfUrvalRader || []).find((r) => r.getAttribute("data-urval-falt") === _rfUrvalRadNyckel(o));
+    if (!rad) continue;
+    const bort = _rfUrvalBort(el, o);
+    const synliga = o.varden.filter((v) => !bort.has(v)).length;
+    for (const k of rad.querySelectorAll("[aria-invalid]")) k.removeAttribute("aria-invalid");
+    if (avvisad && avvisad.falt === o.u.falt) {
+      const mal = avvisad.markera ? rad.querySelector(`[data-urval-markera="${avvisad.markera}"]`) : [...rad.querySelectorAll("[data-urval]")].find((k) => k.getAttribute("data-urval") === avvisad.varde);
+      if (mal) mal.setAttribute("aria-invalid", "true");
+    }
+    if (o.lista) {
+      for (const ruta of rad.querySelectorAll("input[data-urval]")) ruta.checked = !bort.has(ruta.getAttribute("data-urval"));
+      const sum = rad.querySelector("[data-urval-summering]");
+      const namn = o.underlag ? `Räkna för ${namnIMening(o.u.namn)}` : o.u.namn;
+      if (sum) sum.textContent = `${namn}: ${synliga === o.varden.length ? `alla ${talformat(synliga, "antal")}` : `${talformat(synliga, "antal")} av ${talformat(o.varden.length, "antal")}`}`;
+      continue;
+    }
+    for (const b of rad.querySelectorAll("[data-urval]")) {
+      const visas = !bort.has(b.getAttribute("data-urval"));
+      b.setAttribute("aria-pressed", String(visas));
+      if (visas && synliga <= 1) b.setAttribute("aria-disabled", "true");
+      else b.removeAttribute("aria-disabled");
+    }
+  }
+  const fel = el._rfUrvalFel || /* @__PURE__ */ new Map();
+  const rader = el._rfUrvalRader || [];
+  const alla = rader.length ? rader[rader.length - 1].querySelector("[data-urval-alla]") : null;
+  if (alla) alla.hidden = !_rfUrvalAktivt(f) && !fel.size;
+  const underlagAlla = rader.map((r) => r.querySelector("[data-underlag-alla]")).find(Boolean);
+  if (underlagAlla) underlagAlla.hidden = !el._rfUnderlagText;
+  const filterSum = el._rfUrvalFilterEl ? el._rfUrvalFilterEl.querySelector(":scope > [data-urval-filtersummering]") : null;
+  if (filterSum) {
+    const n = _rfUrvalAntalAktiva(el);
+    _rfUrvalFilterRubrik(filterSum, n);
+    el._rfUrvalFilterEl.toggleAttribute("data-aktivt", n > 0);
+  }
+  const harlett = harlettNot(el._rfHarlett);
+  _rfUrvalNot(el, el._figur ? urvalBeskrivning(el._figur, f, { visaSma: !!(el._figurVal && el._figurVal.visaSma) }) : [], [...fel.values()], [...harlett.omraknade, ...harlett.utelamnade], _rfUnderlagNot(el));
+}
+function _rfUrvalVaxla(el, o, v) {
+  if (o.underlag) {
+    _rfUnderlagAndra(el, o, (bort2) => {
+      if (bort2.has(v)) bort2.delete(v);
+      else if (o.lista || o.varden.length - bort2.size > 1) bort2.add(v);
+    }, { varde: v });
+    return;
+  }
+  const f = el._figurFilter;
+  if (!f) return;
+  const bort = f.kategori.get(o.u.falt) || /* @__PURE__ */ new Set();
+  f.kategori.set(o.u.falt, bort);
+  if (bort.has(v)) bort.delete(v);
+  else if (!o.lista && o.varden.length - bort.size <= 1) return;
+  else bort.add(v);
+  _rfUrvalMinnas(el, o);
+  _rfRitaSakert(el);
+  _rfUrvalUppdatera(el);
+}
+function _rfUrvalAndraIntervall(el, o, rad, andrat) {
+  const f = el._figurFilter;
+  if (!f) return;
+  const falten = (
+    /** @type {HTMLInputElement[]} */
+    [...rad.querySelectorAll("input[data-urval-grans]")]
+  );
+  const g = { min: null, max: null };
+  let fel = "";
+  for (const falt of falten) {
+    const grans = falt.getAttribute("data-urval-grans") === "max" ? "max" : "min";
+    const v = _rfUrvalLasTal(falt.value);
+    falt.removeAttribute("aria-invalid");
+    if (Number.isNaN(v)) {
+      falt.setAttribute("aria-invalid", "true");
+      fel = fel || `${grans === "min" ? "Minst" : "Högst"} är inget tal`;
+    } else g[grans] = v;
+  }
+  if (!fel && g.min != null && g.max != null && g.min > g.max) {
+    andrat.setAttribute("aria-invalid", "true");
+    fel = "Minst är större än högst";
+  }
+  if (fel) {
+    el._rfUrvalFel.set(o.u.falt, `${o.u.namn}: ${fel}. Filtret är oförändrat.`);
+    _rfUrvalUppdatera(el);
+    return;
+  }
+  el._rfUrvalFel.delete(o.u.falt);
+  const forra = f.intervall.get(o.u.falt) || { min: null, max: null };
+  if (g.min == null && g.max == null) f.intervall.delete(o.u.falt);
+  else f.intervall.set(o.u.falt, g);
+  _rfUrvalMinnas(el, o);
+  if (forra.min !== g.min || forra.max !== g.max) _rfRitaSakert(el);
+  _rfUrvalUppdatera(el);
+}
+function _rfUrvalVisaAlla(el) {
+  const f = el._figurFilter;
+  if (!f) return;
+  const aktivt = _rfUrvalAktivt(f);
+  el._figurFilter = _rfUrvalTomtFilter();
+  for (const o of el._rfUrvalDim || []) if (o.u.typ === "kategori") el._figurFilter.kategori.set(o.u.falt, /* @__PURE__ */ new Set());
+  el._rfUrvalFel = /* @__PURE__ */ new Map();
+  if (el.id) for (const u of urvalLista(el._figur)) _rfUrvalMinne.delete(_rfUrvalNyckel(el, u));
+  for (const falt of (el._rfUrvalRader || []).flatMap((r) => [...r.querySelectorAll("input[data-urval-grans]")])) {
+    falt.value = "";
+    falt.removeAttribute("aria-invalid");
+  }
+  if (aktivt) _rfRitaSakert(el);
+  _rfUrvalUppdatera(el);
+}
+function _rfUrvalNot(el, delar, fel = [], harlett = [], underlag2 = { fel: "", rakna: "", info: "" }) {
+  let not = el._rfUrvalNotEl;
+  const u = underlag2 || { fel: "", rakna: "", info: "" };
+  if ((!delar || !delar.length) && !fel.length && !harlett.length && !u.fel && !u.rakna && !u.info) {
+    if (not) not.remove();
+    delete el._rfUrvalNotEl;
+    return;
+  }
+  if (!not) {
+    not = document.createElement("p");
+    not.className = "k-mask-note";
+    not.setAttribute("role", "status");
+    not.setAttribute("data-rf", "urval");
+    el.insertAdjacentElement("afterend", not);
+    el._rfUrvalNotEl = not;
+  }
+  const urval = delar && delar.length ? `Diagrammet visar ett urval: ${delar.join("; ")}.` : "";
+  const hela = urval || u.rakna ? "Talen i texten och tabellerna gäller hela underlaget." : "";
+  not.textContent = [u.fel, ...fel, u.rakna, urval, hela, u.info, ...harlett].filter(Boolean).join(" ");
+}
+function _rfUrvalTaBort(el) {
+  for (const r of el._rfUrvalRader || []) r.remove();
+  if (el._rfUrvalFilterEl) el._rfUrvalFilterEl.remove();
+  delete el._rfUrvalRader;
+  delete el._rfUrvalFilterEl;
+  delete el._rfUrvalDim;
+  delete el._rfUrvalFel;
+  _rfUrvalNot(el, null);
+}
+function _rfUnderlagNyckel(el, u) {
+  return `${el.id}|underlag:${u.falt}`;
+}
+function _rfUnderlagRegelText(k) {
+  return `Urvalet eller resten har färre än ${talformat(k, "antal")} kvinnor eller män.`;
+}
+function _rfUnderlagSatt(el) {
+  _rfUnderlagGlomEl(el);
+  const u = el._figur && el._figur.underlag;
+  if (!u || !el.id) return;
+  const dims = [];
+  const filter = /* @__PURE__ */ new Map();
+  let vald = null;
+  for (const dim of u.dimensioner) {
+    const { varden, utelamnade } = underlagVarden(u, dim);
+    if (varden.length < 2) continue;
+    dims.push({ u: dim, varden, utelamnade, k: u.k, lista: urvalSomLista(dim, varden.length), underlag: true });
+    const minne = _rfUrvalMinne.get(_rfUnderlagNyckel(el, dim));
+    const bort = minne instanceof Set ? varden.filter((v) => minne.has(v)) : [];
+    const giltig = bort.length && !vald && (bort.length < varden.length || urvalSomLista(dim, varden.length));
+    filter.set(dim.falt, new Set(giltig ? bort : []));
+    if (giltig) vald = dim;
+  }
+  if (!dims.length) return;
+  el._rfUnderlagDim = dims;
+  el._rfUnderlagFilter = filter;
+  if (vald && !underlagProva(u, filter).ok) {
+    filter.set(vald.falt, /* @__PURE__ */ new Set());
+    el._rfUnderlagFel = `${_rfUnderlagRegelText(u.k)} Det tidigare valet för ${namnIMening(vald.namn)} gäller inte, och diagrammet visar hela underlaget.`;
+  }
+  _rfUnderlagRakna(el);
+}
+function _rfUnderlagRakna(el) {
+  delete el._rfUnderlagFigur;
+  delete el._rfUnderlagTom;
+  delete el._rfUnderlagText;
+  delete el._rfUnderlagAntal;
+  const u = el._figur && el._figur.underlag;
+  if (!u || !el._rfUnderlagFilter) return;
+  const prov = underlagProva(u, el._rfUnderlagFilter);
+  if (!prov.valet) return;
+  const beskrivning = underlagBeskrivning(u, el._rfUnderlagFilter);
+  el._rfUnderlagAntal = prov.valda.length;
+  el._rfUnderlagText = `${beskrivning} (${talformat(prov.valda.length, "antal")} ${prov.valda.length === 1 ? "person" : "personer"})`;
+  if (!prov.valda.length) {
+    el._rfUnderlagTom = "Inga personer i urvalet";
+    return;
+  }
+  const ny = u.rita(prov.valda, { beskrivning });
+  if (typeof ny === "string" || ny == null) {
+    el._rfUnderlagTom = ny || "Inget att visa för urvalet";
+    return;
+  }
+  const { underlag: _bort, ...figur } = ny;
+  valideraFigur(figur, `${el.id || "diagram"}, underlag`);
+  el._rfUnderlagFigur = figur;
+}
+function _rfUnderlagAndra(el, o, andra, kalla) {
+  const u = el._figur && el._figur.underlag, forra = el._rfUnderlagFilter;
+  if (!u || !forra) return;
+  const ny = new Map([...forra].map(([f, v]) => [f, new Set(v)]));
+  const bort = ny.get(o.u.falt) || /* @__PURE__ */ new Set();
+  const fore = [...bort].sort().join("\0");
+  andra(bort);
+  ny.set(o.u.falt, bort);
+  if ([...bort].sort().join("\0") === fore) return;
+  const borttagna = [];
+  if (bort.size) for (const d of el._rfUnderlagDim || []) {
+    if (d.u.falt === o.u.falt) continue;
+    const s = ny.get(d.u.falt);
+    if (s && s.size) {
+      borttagna.push(d.u);
+      ny.set(d.u.falt, /* @__PURE__ */ new Set());
+    }
+  }
+  if (!underlagProva(u, ny).ok) {
+    el._rfUnderlagAvvisad = { falt: o.u.falt, ...kalla };
+    el._rfUnderlagFel = `${_rfUnderlagRegelText(u.k)} Valet är inte gjort, och diagrammet är oförändrat.`;
+    _rfUrvalUppdatera(el);
+    return;
+  }
+  delete el._rfUnderlagAvvisad;
+  delete el._rfUnderlagFel;
+  el._rfUnderlagInfo = borttagna.length ? `Valet för ${borttagna.map((d) => namnIMening(d.namn)).join(" och ")} togs bort: diagrammet räknas för en sak i taget.` : "";
+  el._rfUnderlagFilter = ny;
+  _rfUnderlagMinnas(el);
+  _rfZoomGlom(el);
+  try {
+    _rfUnderlagRakna(el);
+    _rfRitaOm(el);
+  } catch (e) {
+    _rfVisaFel(el, e);
+    return;
+  }
+  _rfUrvalUppdatera(el);
+}
+function _rfUnderlagMinnas(el) {
+  if (!el.id) return;
+  for (const d of el._rfUnderlagDim || []) {
+    const nyckel = _rfUnderlagNyckel(el, d.u), b = el._rfUnderlagFilter.get(d.u.falt);
+    if (b && b.size) _rfUrvalMinne.set(nyckel, new Set(b));
+    else _rfUrvalMinne.delete(nyckel);
+  }
+}
+function _rfUnderlagAlla(el) {
+  if (!el._rfUnderlagFilter) return;
+  const hade = !!el._rfUnderlagText;
+  for (const k of el._rfUnderlagFilter.keys()) el._rfUnderlagFilter.set(k, /* @__PURE__ */ new Set());
+  delete el._rfUnderlagAvvisad;
+  delete el._rfUnderlagFel;
+  delete el._rfUnderlagInfo;
+  _rfUnderlagMinnas(el);
+  if (hade) {
+    _rfZoomGlom(el);
+    try {
+      _rfUnderlagRakna(el);
+      _rfRitaOm(el);
+    } catch (e) {
+      _rfVisaFel(el, e);
+      return;
+    }
+  }
+  const a = document.activeElement;
+  if (a && a.hasAttribute && a.hasAttribute("data-underlag-alla")) {
+    const forsta = (el._rfUrvalRader || [])[0]?.querySelector("[data-urval], [data-urval-summering]");
+    if (forsta) forsta.focus();
+  }
+  _rfUrvalUppdatera(el);
+}
+function _rfUnderlagNot(el) {
+  return { fel: el._rfUnderlagFel || "", rakna: el._rfUnderlagText ? `Diagrammet är räknat för: ${el._rfUnderlagText}.` : "", info: el._rfUnderlagInfo || "" };
+}
+function _rfUnderlagUtelamnade(rad, o) {
+  if (!o.underlag || !o.utelamnade) return;
+  const t = document.createElement("span");
+  t.className = "diagram-urval-traffar";
+  t.setAttribute("data-underlag-utelamnade", "");
+  t.textContent = `${talformat(o.utelamnade, "antal")} till går inte att välja för sig: färre än ${talformat(o.k, "antal")} kvinnor eller män`;
+  rad.appendChild(t);
+}
+function _rfUnderlagGlomEl(el) {
+  for (const k of [
+    "_rfUnderlagDim",
+    "_rfUnderlagFilter",
+    "_rfUnderlagFigur",
+    "_rfUnderlagTom",
+    "_rfUnderlagText",
+    "_rfUnderlagAntal",
+    "_rfUnderlagFel",
+    "_rfUnderlagAvvisad",
+    "_rfUnderlagInfo"
+  ]) delete el[k];
 }
 
 // src/app/10-diagramritare.js
@@ -35008,716 +35909,6 @@ function _rfNotKnapp(text, fn) {
   b.textContent = text;
   b.addEventListener("click", fn);
   return b;
-}
-function _rfZoomad(el, figur) {
-  const z = el && el._rfZoom, f = figur || _rfGrundfigur(el);
-  return z && f ? { ...f, x: { ...f.x, doman: z.x }, y: { ...f.y, doman: z.y } } : f;
-}
-function _rfZooma(el) {
-  const o = el && el._rfPensel && el._rfPensel.omfang;
-  if (!o) return;
-  const luft = ([a, b], log) => {
-    if (log) return [a / 1.06, b * 1.06];
-    const d = (b - a) * 0.04 || Math.abs(a) * 0.05 || 1;
-    return [a - d, b + d];
-  };
-  const bas = _rfGrundfigur(el);
-  el._rfZoom = { x: luft(o.x, bas.x.skala === "log"), y: luft(o.y, bas.y.skala === "log") };
-  try {
-    _rfRitaOm(el);
-  } catch (e) {
-    delete el._rfZoom;
-    _rfVisaFel(el, e);
-    return;
-  }
-  _rfZoomNot(el, true);
-}
-function _rfZoomAterstall(el) {
-  if (!el || !el._rfZoom) return;
-  delete el._rfZoom;
-  _rfZoomNot(el, false);
-  try {
-    _rfRitaOm(el);
-  } catch (e) {
-    _rfVisaFel(el, e);
-  }
-}
-function _rfZoomNot(el, visa) {
-  let not = el._rfZoomNotEl;
-  if (!visa) {
-    if (not) not.remove();
-    delete el._rfZoomNotEl;
-    return;
-  }
-  if (!not) {
-    not = document.createElement("p");
-    not.className = "k-mask-note";
-    not.setAttribute("role", "status");
-    not.setAttribute("data-rf", "zoom");
-    not.textContent = "Diagrammet visar ett utsnitt. ";
-    not.appendChild(_rfNotKnapp("Visa hela diagrammet", () => _rfZoomAterstall(el)));
-    el.insertAdjacentElement("afterend", not);
-    el._rfZoomNotEl = not;
-  }
-}
-function _rfZoomGlom(el) {
-  delete el._rfZoom;
-  _rfZoomNot(el, false);
-}
-function _rfZoomSpara() {
-  return new Map([..._rfBehallare].filter((el) => el._rfZoom && el.id).map((el) => [el.id, el._rfZoom]));
-}
-function _rfZoomAterge(sparade) {
-  for (const [id, z] of sparade) {
-    const el = document.getElementById(id);
-    if (!el || !_rfBehallare.has(el) || !el._figur || el._rfZoom) continue;
-    el._rfZoom = z;
-    try {
-      _rfRitaOm(el);
-    } catch (e) {
-      delete el._rfZoom;
-      _rfVisaFel(el, e);
-      continue;
-    }
-    _rfZoomNot(el, true);
-  }
-}
-var _rfUrvalMinne = /* @__PURE__ */ new Map();
-function _rfUrvalGlom() {
-  _rfUrvalMinne.clear();
-}
-function _rfUrvalNyckel(el, u) {
-  return `${el.id}|${u.falt}`;
-}
-function _rfUrvalTomtFilter() {
-  return { kategori: /* @__PURE__ */ new Map(), intervall: /* @__PURE__ */ new Map() };
-}
-function _rfUrvalKopia(f) {
-  const ut = _rfUrvalTomtFilter();
-  if (f && f.kategori) for (const [k, v] of f.kategori) ut.kategori.set(k, new Set(v));
-  if (f && f.intervall) for (const [k, v] of f.intervall) ut.intervall.set(k, { ...v });
-  return ut;
-}
-function _rfUrvalAktivt(f) {
-  return !!f && ([...f.kategori ? f.kategori.values() : []].some((s) => s.size > 0) || !!(f.intervall && f.intervall.size));
-}
-function _rfUrvalDoljerAllt(el) {
-  const f = el._figurFilter, figur = _rfVisad(el);
-  if (!_rfUrvalAktivt(f)) return false;
-  const visaSma = !!(el._figurVal && el._figurVal.visaSma);
-  for (const l of figur.lager) for (const d of l.data) if (d && (visaSma || !d.liten) && !arBortvald(figur, f, d)) return false;
-  return true;
-}
-function _rfUrvalLasTal(text) {
-  const r = tolkaTalStrikt(String(text == null ? "" : text).replace(/−/g, "-"));
-  if (r.status === "empty") return null;
-  return r.status === "ok" && isFinite(r.value) ? r.value : NaN;
-}
-function _rfUrvalTalText(v) {
-  return typeof v === "number" && isFinite(v) ? String(v).replace(".", ",") : "";
-}
-function _rfUrvalSatt(el) {
-  const figur = el._figur, visaSma = !!el._figurVal.visaSma;
-  const filter = _rfUrvalTomtFilter(), dims = [];
-  if (el.id) {
-    for (const u of urvalLista(figur)) {
-      const minne = _rfUrvalMinne.get(_rfUrvalNyckel(el, u));
-      if (u.typ === "intervall") {
-        const spann = urvalSpann(figur, u, { visaSma });
-        if (!spann) continue;
-        dims.push({ u, spann });
-        const g = minne && !(minne instanceof Set) ? minne : null;
-        if (g && (g.min != null || g.max != null)) filter.intervall.set(u.falt, { min: g.min, max: g.max });
-      } else {
-        const varden = urvalVarden(figur, u, { visaSma });
-        if (varden.length < 2) continue;
-        dims.push({ u, varden, lista: urvalSomLista(u, varden.length) });
-        const bort = minne instanceof Set ? varden.filter((v) => minne.has(v)) : [];
-        filter.kategori.set(u.falt, new Set(bort.length < varden.length ? bort : []));
-      }
-    }
-  }
-  el._figurFilter = filter;
-  el._rfUrvalFel = /* @__PURE__ */ new Map();
-  if (dims.length) el._rfUrvalDim = dims;
-  else delete el._rfUrvalDim;
-}
-function _rfUrvalMinnas(el, o) {
-  if (!el.id) return;
-  const nyckel = _rfUrvalNyckel(el, o.u), f = el._figurFilter;
-  if (o.u.typ === "intervall") {
-    const g = f.intervall.get(o.u.falt);
-    if (g) _rfUrvalMinne.set(nyckel, { ...g });
-    else _rfUrvalMinne.delete(nyckel);
-    return;
-  }
-  const forra = _rfUrvalMinne.get(nyckel);
-  const ny = new Set(forra instanceof Set ? [...forra].filter((v) => !o.varden.includes(v)) : []);
-  for (const v of f.kategori.get(o.u.falt) || []) ny.add(v);
-  if (ny.size) _rfUrvalMinne.set(nyckel, ny);
-  else _rfUrvalMinne.delete(nyckel);
-}
-var _RF_URVAL_FOKUS = ["data-urval", "data-urval-grans", "data-urval-sok", "data-urval-summering", "data-urval-markera"];
-function _rfUrvalFokus(rader) {
-  const a = document.activeElement;
-  const rad = a && rader.find((r) => r.contains(a));
-  if (!rad) return null;
-  const attr = _RF_URVAL_FOKUS.find((n) => a.hasAttribute(n));
-  return { falt: rad.getAttribute("data-urval-falt"), alla: a.hasAttribute("data-urval-alla"), underlagAlla: a.hasAttribute("data-underlag-alla"), attr, varde: attr ? a.getAttribute(attr) : null };
-}
-function _rfUrvalListLage(rader) {
-  const ut = /* @__PURE__ */ new Map();
-  for (const r of rader) {
-    const d = r.querySelector("details[data-urval-lista]"), sok = r.querySelector("input[data-urval-sok]");
-    if (d) ut.set(r.getAttribute("data-urval-falt"), { oppen: (
-      /** @type {HTMLDetailsElement} */
-      d.open
-    ), sok: sok ? (
-      /** @type {HTMLInputElement} */
-      sok.value
-    ) : "" });
-  }
-  return ut;
-}
-function _rfUrvalSokNorm(t) {
-  return String(t == null ? "" : t).toLocaleLowerCase("sv").replace(/\s+/g, " ").trim();
-}
-function _rfUrvalRadBas(o) {
-  const rad = document.createElement("div");
-  rad.className = "diagram-urval";
-  rad.setAttribute("role", "group");
-  rad.setAttribute("aria-label", o.underlag ? `Räkna för ${namnIMening(o.u.namn)}` : `Visa ${o.u.namn}`);
-  rad.setAttribute("data-urval-falt", _rfUrvalRadNyckel(o));
-  if (o.underlag) rad.setAttribute("data-underlag", o.u.falt);
-  return rad;
-}
-function _rfUrvalRadNyckel(o) {
-  return o.underlag ? `underlag:${o.u.falt}` : o.u.falt;
-}
-function _rfUrvalEtikett(el, o, v) {
-  if (!o.underlag) return urvalEtikett(el._figur, o.u, v);
-  return typeof o.u.etikett === "string" ? o.u.etikett.split("{v}").join(String(v)) : String(v);
-}
-function _rfUrvalBort(el, o) {
-  const m = o.underlag ? el._rfUnderlagFilter : el._figurFilter && el._figurFilter.kategori;
-  return m && m.get(o.u.falt) || /* @__PURE__ */ new Set();
-}
-function _rfUrvalKategoriRad(el, o) {
-  const rad = _rfUrvalRadBas(o);
-  if (o.underlag) {
-    const rubrik = document.createElement("span");
-    rubrik.className = "diagram-urval-namn";
-    rubrik.setAttribute("aria-hidden", "true");
-    rubrik.textContent = `Räkna för ${namnIMening(o.u.namn)}`;
-    rad.appendChild(rubrik);
-  }
-  for (const v of o.varden) {
-    const b = _rfNotKnapp(_rfUrvalEtikett(el, o, v), () => _rfUrvalVaxla(el, o, v));
-    b.setAttribute("data-urval", v);
-    rad.appendChild(b);
-  }
-  _rfUnderlagUtelamnade(rad, o);
-  return rad;
-}
-function _rfUrvalListaRad(el, o, lage2) {
-  const rad = _rfUrvalRadBas(o);
-  const det = document.createElement("details");
-  det.className = "diagram-urval-lista";
-  det.setAttribute("data-urval-lista", "");
-  if (lage2 && lage2.oppen) det.open = true;
-  const sum = document.createElement("summary");
-  sum.setAttribute("data-urval-summering", "");
-  det.appendChild(sum);
-  const verktyg = document.createElement("div");
-  verktyg.className = "diagram-urval-listverktyg";
-  const sok = document.createElement("input");
-  sok.type = "search";
-  sok.className = "form-select diagram-urval-sok";
-  sok.autocomplete = "off";
-  sok.spellcheck = false;
-  sok.setAttribute("data-urval-sok", "");
-  const namnSma = /^\p{Lu}\p{Lu}/u.test(o.u.namn) ? o.u.namn : o.u.namn.charAt(0).toLocaleLowerCase("sv") + o.u.namn.slice(1);
-  sok.setAttribute("aria-label", `Sök ${namnSma}`);
-  sok.placeholder = "Sök";
-  sok.value = lage2 && lage2.sok ? lage2.sok : "";
-  verktyg.appendChild(sok);
-  for (const vad of ["alla", "inga"]) {
-    const b = _rfNotKnapp("", () => _rfUrvalMarkera(el, o, rad, vad === "alla"));
-    b.setAttribute("data-urval-markera", vad);
-    verktyg.appendChild(b);
-  }
-  const traffar = document.createElement("span");
-  traffar.className = "diagram-urval-traffar";
-  traffar.setAttribute("aria-live", "polite");
-  verktyg.appendChild(traffar);
-  det.appendChild(verktyg);
-  const poster = document.createElement("ul");
-  poster.className = "diagram-urval-poster";
-  for (const v of o.varden) {
-    const li = document.createElement("li"), etikett2 = document.createElement("label"), ruta = document.createElement("input");
-    ruta.type = "checkbox";
-    ruta.setAttribute("data-urval", v);
-    ruta.addEventListener("change", () => _rfUrvalVaxla(el, o, v));
-    const text = document.createElement("span");
-    text.textContent = _rfUrvalEtikett(el, o, v);
-    etikett2.append(ruta, text);
-    li.appendChild(etikett2);
-    poster.appendChild(li);
-  }
-  det.appendChild(poster);
-  rad.appendChild(det);
-  _rfUnderlagUtelamnade(rad, o);
-  sok.addEventListener("input", () => _rfUrvalSok(rad));
-  _rfUrvalSok(rad);
-  return rad;
-}
-function _rfUrvalSok(rad) {
-  const sok = (
-    /** @type {HTMLInputElement|null} */
-    rad.querySelector("input[data-urval-sok]")
-  );
-  const q = _rfUrvalSokNorm(sok ? sok.value : "");
-  let traff = 0, alla = 0;
-  for (const li of rad.querySelectorAll(".diagram-urval-poster > li")) {
-    const visa = !q || _rfUrvalSokNorm(li.textContent).includes(q);
-    li.hidden = !visa;
-    alla++;
-    if (visa) traff++;
-  }
-  const knapp = (vad) => rad.querySelector(`[data-urval-markera="${vad}"]`);
-  const ma = knapp("alla"), av = knapp("inga");
-  if (ma) ma.textContent = q ? "Markera träffarna" : "Markera alla";
-  if (av) av.textContent = q ? "Avmarkera träffarna" : "Avmarkera alla";
-  for (const b of [ma, av]) if (b) b.disabled = !traff;
-  const t = rad.querySelector(".diagram-urval-traffar");
-  if (t) t.textContent = q ? `${talformat(traff, "antal")} av ${talformat(alla, "antal")} träffar` : "";
-}
-function _rfUrvalMarkera(el, o, rad, visa) {
-  if (o.underlag) {
-    const synliga = [...rad.querySelectorAll(".diagram-urval-poster > li")].filter((li) => !/** @type {HTMLElement} */
-    li.hidden).map((li) => li.querySelector("input[data-urval]")?.getAttribute("data-urval")).filter((v) => v != null);
-    _rfUnderlagAndra(el, o, (bort2) => {
-      for (const v of synliga) {
-        if (visa) bort2.delete(v);
-        else bort2.add(v);
-      }
-    }, { markera: visa ? "alla" : "inga" });
-    return;
-  }
-  const f = el._figurFilter;
-  if (!f) return;
-  const bort = f.kategori.get(o.u.falt) || /* @__PURE__ */ new Set();
-  f.kategori.set(o.u.falt, bort);
-  const fore = bort.size;
-  let andrat = false;
-  for (const li of rad.querySelectorAll(".diagram-urval-poster > li")) {
-    if (
-      /** @type {HTMLElement} */
-      li.hidden
-    ) continue;
-    const ruta = li.querySelector("input[data-urval]"), v = ruta ? ruta.getAttribute("data-urval") : null;
-    if (v == null) continue;
-    if (visa && bort.has(v)) {
-      bort.delete(v);
-      andrat = true;
-    } else if (!visa && !bort.has(v)) {
-      bort.add(v);
-      andrat = true;
-    }
-  }
-  if (!andrat && bort.size === fore) return;
-  _rfUrvalMinnas(el, o);
-  _rfRitaSakert(el);
-  _rfUrvalUppdatera(el);
-}
-function _rfUrvalIntervallRad(el, o) {
-  const rad = document.createElement("div");
-  rad.className = "diagram-urval";
-  rad.setAttribute("role", "group");
-  rad.setAttribute("aria-label", o.u.namn);
-  rad.setAttribute("data-urval-falt", o.u.falt);
-  const namn = document.createElement("span");
-  namn.className = "diagram-urval-namn";
-  namn.setAttribute("aria-hidden", "true");
-  namn.textContent = o.u.namn;
-  rad.appendChild(namn);
-  const g = el._figurFilter.intervall.get(o.u.falt);
-  for (const [grans, text] of [["min", "Minst"], ["max", "Högst"]]) {
-    const etikett2 = document.createElement("label");
-    etikett2.className = "diagram-urval-grans";
-    etikett2.appendChild(document.createTextNode(`${text} `));
-    const falt = document.createElement("input");
-    falt.type = "text";
-    falt.inputMode = "decimal";
-    falt.autocomplete = "off";
-    falt.className = "form-select";
-    falt.setAttribute("data-urval-grans", grans);
-    falt.setAttribute("aria-label", `${o.u.namn}, ${text.toLowerCase()}`);
-    falt.placeholder = talformat(o.spann[grans], o.u.format, { enhet: false });
-    falt.value = g ? _rfUrvalTalText(g[grans]) : "";
-    falt.addEventListener("change", () => _rfUrvalAndraIntervall(el, o, rad, falt));
-    etikett2.appendChild(falt);
-    rad.appendChild(etikett2);
-  }
-  return rad;
-}
-function _rfUrvalAntalAktiva(el) {
-  const f = el._figurFilter || _rfUrvalTomtFilter();
-  let n = 0;
-  for (const o of [...el._rfUnderlagDim || [], ...el._rfUrvalDim || []]) {
-    if (o.u.typ === "intervall") {
-      const g = f.intervall.get(o.u.falt);
-      if (g && (g.min != null && g.min > o.spann.min || g.max != null && g.max < o.spann.max)) n++;
-    } else if (_rfUrvalBort(el, o).size) n++;
-  }
-  return n;
-}
-function _rfUrvalFilterRubrik(rubrik, n) {
-  const ord = document.createElement("strong");
-  ord.textContent = "Filter";
-  rubrik.replaceChildren(ord, `: ${n === 0 ? "inga" : n === 1 ? "1 aktivt" : `${talformat(n, "antal")} aktiva`}`);
-}
-function _rfUrvalVisa(el) {
-  const forra = el._rfUrvalRader || [];
-  const forraFilter = el._rfUrvalFilterEl || null;
-  const fokus = _rfUrvalFokus(forra);
-  const listor = _rfUrvalListLage(forra);
-  for (const r of forra) r.remove();
-  if (forraFilter) forraFilter.remove();
-  delete el._rfUrvalRader;
-  delete el._rfUrvalFilterEl;
-  const und = el._rfUnderlagDim || [], dims = el._rfUrvalDim || [];
-  if ((und.length || dims.length) && el.parentNode) {
-    const bygg = (o) => o.u.typ === "intervall" ? _rfUrvalIntervallRad(el, o) : o.lista ? _rfUrvalListaRad(el, o, listor.get(_rfUrvalRadNyckel(o))) : _rfUrvalKategoriRad(el, o);
-    const underlagRader = und.map(bygg), filterRader = dims.map(bygg);
-    let alla = null;
-    let underlagAlla = null;
-    if (underlagRader.length) {
-      const k = _rfNotKnapp("Räkna för alla", () => _rfUnderlagAlla(el));
-      k.setAttribute("data-underlag-alla", "");
-      underlagRader[underlagRader.length - 1].appendChild(k);
-      underlagAlla = k;
-    }
-    if (filterRader.length) {
-      const k = _rfNotKnapp("Visa alla", () => _rfUrvalVisaAlla(el));
-      k.setAttribute("data-urval-alla", "");
-      filterRader[filterRader.length - 1].appendChild(k);
-      alla = k;
-    }
-    const rader = [...underlagRader, ...filterRader];
-    const filter = document.createElement("div");
-    filter.className = "diagram-filter";
-    filter.setAttribute("data-urval-filter", "");
-    const rubrik = document.createElement("p");
-    rubrik.className = "diagram-filter-rubrik";
-    rubrik.setAttribute("data-urval-filtersummering", "");
-    filter.appendChild(rubrik);
-    for (const r of rader) filter.appendChild(r);
-    el.insertAdjacentElement("beforebegin", filter);
-    el._rfUrvalRader = rader;
-    el._rfUrvalFilterEl = filter;
-    if (fokus) {
-      const rad = rader.find((r) => r.getAttribute("data-urval-falt") === fokus.falt);
-      const mal = fokus.alla ? alla : fokus.underlagAlla ? underlagAlla : rad && fokus.attr ? [...rad.querySelectorAll(`[${fokus.attr}]`)].find((k) => k.getAttribute(fokus.attr) === fokus.varde) : null;
-      if (mal && !/** @type {HTMLElement} */
-      mal.hidden) mal.focus();
-    }
-  }
-  _rfUrvalUppdatera(el);
-}
-function _rfUrvalUppdatera(el) {
-  const f = el._figurFilter || _rfUrvalTomtFilter();
-  const avvisad = el._rfUnderlagAvvisad || null;
-  for (const o of [...el._rfUnderlagDim || [], ...el._rfUrvalDim || []]) {
-    if (o.u.typ === "intervall") continue;
-    const rad = (el._rfUrvalRader || []).find((r) => r.getAttribute("data-urval-falt") === _rfUrvalRadNyckel(o));
-    if (!rad) continue;
-    const bort = _rfUrvalBort(el, o);
-    const synliga = o.varden.filter((v) => !bort.has(v)).length;
-    for (const k of rad.querySelectorAll("[aria-invalid]")) k.removeAttribute("aria-invalid");
-    if (avvisad && avvisad.falt === o.u.falt) {
-      const mal = avvisad.markera ? rad.querySelector(`[data-urval-markera="${avvisad.markera}"]`) : [...rad.querySelectorAll("[data-urval]")].find((k) => k.getAttribute("data-urval") === avvisad.varde);
-      if (mal) mal.setAttribute("aria-invalid", "true");
-    }
-    if (o.lista) {
-      for (const ruta of rad.querySelectorAll("input[data-urval]")) ruta.checked = !bort.has(ruta.getAttribute("data-urval"));
-      const sum = rad.querySelector("[data-urval-summering]");
-      const namn = o.underlag ? `Räkna för ${namnIMening(o.u.namn)}` : o.u.namn;
-      if (sum) sum.textContent = `${namn}: ${synliga === o.varden.length ? `alla ${talformat(synliga, "antal")}` : `${talformat(synliga, "antal")} av ${talformat(o.varden.length, "antal")}`}`;
-      continue;
-    }
-    for (const b of rad.querySelectorAll("[data-urval]")) {
-      const visas = !bort.has(b.getAttribute("data-urval"));
-      b.setAttribute("aria-pressed", String(visas));
-      if (visas && synliga <= 1) b.setAttribute("aria-disabled", "true");
-      else b.removeAttribute("aria-disabled");
-    }
-  }
-  const fel = el._rfUrvalFel || /* @__PURE__ */ new Map();
-  const rader = el._rfUrvalRader || [];
-  const alla = rader.length ? rader[rader.length - 1].querySelector("[data-urval-alla]") : null;
-  if (alla) alla.hidden = !_rfUrvalAktivt(f) && !fel.size;
-  const underlagAlla = rader.map((r) => r.querySelector("[data-underlag-alla]")).find(Boolean);
-  if (underlagAlla) underlagAlla.hidden = !el._rfUnderlagText;
-  const filterSum = el._rfUrvalFilterEl ? el._rfUrvalFilterEl.querySelector(":scope > [data-urval-filtersummering]") : null;
-  if (filterSum) {
-    const n = _rfUrvalAntalAktiva(el);
-    _rfUrvalFilterRubrik(filterSum, n);
-    el._rfUrvalFilterEl.toggleAttribute("data-aktivt", n > 0);
-  }
-  const harlett = harlettNot(el._rfHarlett);
-  _rfUrvalNot(el, el._figur ? urvalBeskrivning(el._figur, f, { visaSma: !!(el._figurVal && el._figurVal.visaSma) }) : [], [...fel.values()], [...harlett.omraknade, ...harlett.utelamnade], _rfUnderlagNot(el));
-}
-function _rfUrvalVaxla(el, o, v) {
-  if (o.underlag) {
-    _rfUnderlagAndra(el, o, (bort2) => {
-      if (bort2.has(v)) bort2.delete(v);
-      else if (o.lista || o.varden.length - bort2.size > 1) bort2.add(v);
-    }, { varde: v });
-    return;
-  }
-  const f = el._figurFilter;
-  if (!f) return;
-  const bort = f.kategori.get(o.u.falt) || /* @__PURE__ */ new Set();
-  f.kategori.set(o.u.falt, bort);
-  if (bort.has(v)) bort.delete(v);
-  else if (!o.lista && o.varden.length - bort.size <= 1) return;
-  else bort.add(v);
-  _rfUrvalMinnas(el, o);
-  _rfRitaSakert(el);
-  _rfUrvalUppdatera(el);
-}
-function _rfUrvalAndraIntervall(el, o, rad, andrat) {
-  const f = el._figurFilter;
-  if (!f) return;
-  const falten = (
-    /** @type {HTMLInputElement[]} */
-    [...rad.querySelectorAll("input[data-urval-grans]")]
-  );
-  const g = { min: null, max: null };
-  let fel = "";
-  for (const falt of falten) {
-    const grans = falt.getAttribute("data-urval-grans") === "max" ? "max" : "min";
-    const v = _rfUrvalLasTal(falt.value);
-    falt.removeAttribute("aria-invalid");
-    if (Number.isNaN(v)) {
-      falt.setAttribute("aria-invalid", "true");
-      fel = fel || `${grans === "min" ? "Minst" : "Högst"} är inget tal`;
-    } else g[grans] = v;
-  }
-  if (!fel && g.min != null && g.max != null && g.min > g.max) {
-    andrat.setAttribute("aria-invalid", "true");
-    fel = "Minst är större än högst";
-  }
-  if (fel) {
-    el._rfUrvalFel.set(o.u.falt, `${o.u.namn}: ${fel}. Filtret är oförändrat.`);
-    _rfUrvalUppdatera(el);
-    return;
-  }
-  el._rfUrvalFel.delete(o.u.falt);
-  const forra = f.intervall.get(o.u.falt) || { min: null, max: null };
-  if (g.min == null && g.max == null) f.intervall.delete(o.u.falt);
-  else f.intervall.set(o.u.falt, g);
-  _rfUrvalMinnas(el, o);
-  if (forra.min !== g.min || forra.max !== g.max) _rfRitaSakert(el);
-  _rfUrvalUppdatera(el);
-}
-function _rfUrvalVisaAlla(el) {
-  const f = el._figurFilter;
-  if (!f) return;
-  const aktivt = _rfUrvalAktivt(f);
-  el._figurFilter = _rfUrvalTomtFilter();
-  for (const o of el._rfUrvalDim || []) if (o.u.typ === "kategori") el._figurFilter.kategori.set(o.u.falt, /* @__PURE__ */ new Set());
-  el._rfUrvalFel = /* @__PURE__ */ new Map();
-  if (el.id) for (const u of urvalLista(el._figur)) _rfUrvalMinne.delete(_rfUrvalNyckel(el, u));
-  for (const falt of (el._rfUrvalRader || []).flatMap((r) => [...r.querySelectorAll("input[data-urval-grans]")])) {
-    falt.value = "";
-    falt.removeAttribute("aria-invalid");
-  }
-  if (aktivt) _rfRitaSakert(el);
-  _rfUrvalUppdatera(el);
-}
-function _rfUrvalNot(el, delar, fel = [], harlett = [], underlag2 = { fel: "", rakna: "", info: "" }) {
-  let not = el._rfUrvalNotEl;
-  const u = underlag2 || { fel: "", rakna: "", info: "" };
-  if ((!delar || !delar.length) && !fel.length && !harlett.length && !u.fel && !u.rakna && !u.info) {
-    if (not) not.remove();
-    delete el._rfUrvalNotEl;
-    return;
-  }
-  if (!not) {
-    not = document.createElement("p");
-    not.className = "k-mask-note";
-    not.setAttribute("role", "status");
-    not.setAttribute("data-rf", "urval");
-    el.insertAdjacentElement("afterend", not);
-    el._rfUrvalNotEl = not;
-  }
-  const urval = delar && delar.length ? `Diagrammet visar ett urval: ${delar.join("; ")}.` : "";
-  const hela = urval || u.rakna ? "Talen i texten och tabellerna gäller hela underlaget." : "";
-  not.textContent = [u.fel, ...fel, u.rakna, urval, hela, u.info, ...harlett].filter(Boolean).join(" ");
-}
-function _rfUrvalTaBort(el) {
-  for (const r of el._rfUrvalRader || []) r.remove();
-  if (el._rfUrvalFilterEl) el._rfUrvalFilterEl.remove();
-  delete el._rfUrvalRader;
-  delete el._rfUrvalFilterEl;
-  delete el._rfUrvalDim;
-  delete el._rfUrvalFel;
-  _rfUrvalNot(el, null);
-}
-function _rfUnderlagNyckel(el, u) {
-  return `${el.id}|underlag:${u.falt}`;
-}
-function _rfUnderlagRegelText(k) {
-  return `Urvalet eller resten har färre än ${talformat(k, "antal")} kvinnor eller män.`;
-}
-function _rfUnderlagSatt(el) {
-  _rfUnderlagGlomEl(el);
-  const u = el._figur && el._figur.underlag;
-  if (!u || !el.id) return;
-  const dims = [];
-  const filter = /* @__PURE__ */ new Map();
-  let vald = null;
-  for (const dim of u.dimensioner) {
-    const { varden, utelamnade } = underlagVarden(u, dim);
-    if (varden.length < 2) continue;
-    dims.push({ u: dim, varden, utelamnade, k: u.k, lista: urvalSomLista(dim, varden.length), underlag: true });
-    const minne = _rfUrvalMinne.get(_rfUnderlagNyckel(el, dim));
-    const bort = minne instanceof Set ? varden.filter((v) => minne.has(v)) : [];
-    const giltig = bort.length && !vald && (bort.length < varden.length || urvalSomLista(dim, varden.length));
-    filter.set(dim.falt, new Set(giltig ? bort : []));
-    if (giltig) vald = dim;
-  }
-  if (!dims.length) return;
-  el._rfUnderlagDim = dims;
-  el._rfUnderlagFilter = filter;
-  if (vald && !underlagProva(u, filter).ok) {
-    filter.set(vald.falt, /* @__PURE__ */ new Set());
-    el._rfUnderlagFel = `${_rfUnderlagRegelText(u.k)} Det tidigare valet för ${namnIMening(vald.namn)} gäller inte, och diagrammet visar hela underlaget.`;
-  }
-  _rfUnderlagRakna(el);
-}
-function _rfUnderlagRakna(el) {
-  delete el._rfUnderlagFigur;
-  delete el._rfUnderlagTom;
-  delete el._rfUnderlagText;
-  delete el._rfUnderlagAntal;
-  const u = el._figur && el._figur.underlag;
-  if (!u || !el._rfUnderlagFilter) return;
-  const prov = underlagProva(u, el._rfUnderlagFilter);
-  if (!prov.valet) return;
-  const beskrivning = underlagBeskrivning(u, el._rfUnderlagFilter);
-  el._rfUnderlagAntal = prov.valda.length;
-  el._rfUnderlagText = `${beskrivning} (${talformat(prov.valda.length, "antal")} ${prov.valda.length === 1 ? "person" : "personer"})`;
-  if (!prov.valda.length) {
-    el._rfUnderlagTom = "Inga personer i urvalet";
-    return;
-  }
-  const ny = u.rita(prov.valda, { beskrivning });
-  if (typeof ny === "string" || ny == null) {
-    el._rfUnderlagTom = ny || "Inget att visa för urvalet";
-    return;
-  }
-  const { underlag: _bort, ...figur } = ny;
-  valideraFigur(figur, `${el.id || "diagram"}, underlag`);
-  el._rfUnderlagFigur = figur;
-}
-function _rfUnderlagAndra(el, o, andra, kalla) {
-  const u = el._figur && el._figur.underlag, forra = el._rfUnderlagFilter;
-  if (!u || !forra) return;
-  const ny = new Map([...forra].map(([f, v]) => [f, new Set(v)]));
-  const bort = ny.get(o.u.falt) || /* @__PURE__ */ new Set();
-  const fore = [...bort].sort().join("\0");
-  andra(bort);
-  ny.set(o.u.falt, bort);
-  if ([...bort].sort().join("\0") === fore) return;
-  const borttagna = [];
-  if (bort.size) for (const d of el._rfUnderlagDim || []) {
-    if (d.u.falt === o.u.falt) continue;
-    const s = ny.get(d.u.falt);
-    if (s && s.size) {
-      borttagna.push(d.u);
-      ny.set(d.u.falt, /* @__PURE__ */ new Set());
-    }
-  }
-  if (!underlagProva(u, ny).ok) {
-    el._rfUnderlagAvvisad = { falt: o.u.falt, ...kalla };
-    el._rfUnderlagFel = `${_rfUnderlagRegelText(u.k)} Valet är inte gjort, och diagrammet är oförändrat.`;
-    _rfUrvalUppdatera(el);
-    return;
-  }
-  delete el._rfUnderlagAvvisad;
-  delete el._rfUnderlagFel;
-  el._rfUnderlagInfo = borttagna.length ? `Valet för ${borttagna.map((d) => namnIMening(d.namn)).join(" och ")} togs bort: diagrammet räknas för en sak i taget.` : "";
-  el._rfUnderlagFilter = ny;
-  _rfUnderlagMinnas(el);
-  _rfZoomGlom(el);
-  try {
-    _rfUnderlagRakna(el);
-    _rfRitaOm(el);
-  } catch (e) {
-    _rfVisaFel(el, e);
-    return;
-  }
-  _rfUrvalUppdatera(el);
-}
-function _rfUnderlagMinnas(el) {
-  if (!el.id) return;
-  for (const d of el._rfUnderlagDim || []) {
-    const nyckel = _rfUnderlagNyckel(el, d.u), b = el._rfUnderlagFilter.get(d.u.falt);
-    if (b && b.size) _rfUrvalMinne.set(nyckel, new Set(b));
-    else _rfUrvalMinne.delete(nyckel);
-  }
-}
-function _rfUnderlagAlla(el) {
-  if (!el._rfUnderlagFilter) return;
-  const hade = !!el._rfUnderlagText;
-  for (const k of el._rfUnderlagFilter.keys()) el._rfUnderlagFilter.set(k, /* @__PURE__ */ new Set());
-  delete el._rfUnderlagAvvisad;
-  delete el._rfUnderlagFel;
-  delete el._rfUnderlagInfo;
-  _rfUnderlagMinnas(el);
-  if (hade) {
-    _rfZoomGlom(el);
-    try {
-      _rfUnderlagRakna(el);
-      _rfRitaOm(el);
-    } catch (e) {
-      _rfVisaFel(el, e);
-      return;
-    }
-  }
-  const a = document.activeElement;
-  if (a && a.hasAttribute && a.hasAttribute("data-underlag-alla")) {
-    const forsta = (el._rfUrvalRader || [])[0]?.querySelector("[data-urval], [data-urval-summering]");
-    if (forsta) forsta.focus();
-  }
-  _rfUrvalUppdatera(el);
-}
-function _rfUnderlagNot(el) {
-  return { fel: el._rfUnderlagFel || "", rakna: el._rfUnderlagText ? `Diagrammet är räknat för: ${el._rfUnderlagText}.` : "", info: el._rfUnderlagInfo || "" };
-}
-function _rfUnderlagUtelamnade(rad, o) {
-  if (!o.underlag || !o.utelamnade) return;
-  const t = document.createElement("span");
-  t.className = "diagram-urval-traffar";
-  t.setAttribute("data-underlag-utelamnade", "");
-  t.textContent = `${talformat(o.utelamnade, "antal")} till går inte att välja för sig: färre än ${talformat(o.k, "antal")} kvinnor eller män`;
-  rad.appendChild(t);
-}
-function _rfUnderlagGlomEl(el) {
-  for (const k of [
-    "_rfUnderlagDim",
-    "_rfUnderlagFilter",
-    "_rfUnderlagFigur",
-    "_rfUnderlagTom",
-    "_rfUnderlagText",
-    "_rfUnderlagAntal",
-    "_rfUnderlagFel",
-    "_rfUnderlagAvvisad",
-    "_rfUnderlagInfo"
-  ]) delete el[k];
 }
 function _rfPenselGlom(el) {
   if (el._rfKoppling) el._rfKoppling.drag = null;
@@ -36809,7 +37000,7 @@ async function _exportZipExport() {
   visaLaddning();
   try {
     try {
-      zip.file("lonekartlaggning_komplett.xlsx", XLSX.write(_excelAlltBok(), { bookType: "xlsx", type: "array" }));
+      zip.file(demoFilnamn("lonekartlaggning_komplett.xlsx"), XLSX.write(_excelAlltBok(), { bookType: "xlsx", type: "array" }));
     } catch (e) {
       rapporteraFel("ZIP: Excel-filen", e);
     }
@@ -36843,7 +37034,7 @@ async function _exportZipExport() {
     for (const el of zipDiagram()) {
       try {
         const b64 = (await diagramTillBild(el, { bredd: 1920, hojd: 1080 })).split(",")[1];
-        zip.file(`diagram/${el.id}.png`, b64, { base64: true });
+        zip.file(`diagram/${demoFilnamn(el.id + ".png")}`, b64, { base64: true });
       } catch (e) {
         rapporteraFel(`ZIP: diagrammet ${el.id}`, e);
       }

@@ -135,7 +135,9 @@ export function slumpensGranser(kv, ma) {
     if (kv.length + ma.length <= STOR_GRUPP) return omkastningsGranser(kv, ma);
     const medKv = median(kv), medMa = median(ma);
     const r = [...kv.map(v => Math.abs(Math.log(v) - Math.log(medKv))), ...ma.map(v => Math.abs(Math.log(v) - Math.log(medMa)))];
-    const h = 100 * Z_95 * MEDIAN_SE_FAKTOR * MAD_TILL_SIGMA * median(r) * Math.sqrt(1 / kv.length + 1 / ma.length);
+    const mad = median(r);
+    if (mad === 0) return omkastningsGranser(kv, ma);
+    const h = 100 * Z_95 * MEDIAN_SE_FAKTOR * MAD_TILL_SIGMA * mad * Math.sqrt(1 / kv.length + 1 / ma.length);
     return { lag: 100 - h, hog: 100 + h };
 }
 
@@ -147,11 +149,12 @@ export function slumpensGranser(kv, ma) {
  * @param {{golv?: number, granser?: {lag:number, hog:number}|null}} [val]  `granser` om de redan är räknade
  */
 export function bedomSkillnad(kv, ma, { golv = 10, granser } = {}) {
-    const kvot = konsMedianerUrLoner(kv, ma).kvotPct ?? NaN, avstand = Math.abs(100 - kvot);
+    const kvG = (kv || []).filter(v => v > 0), maG = (ma || []).filter(v => v > 0);
+    const kvot = konsMedianerUrLoner(kvG, maG).kvotPct ?? NaN, avstand = Math.abs(100 - kvot);
     const direktiv = direktivMarkering(kvot);
-    if (kv.length < golv || ma.length < golv || kv.length < 2 || ma.length < 2 || !isFinite(kvot))
+    if (kvG.length < golv || maG.length < golv || kvG.length < 2 || maG.length < 2 || !isFinite(kvot))
         return { kvot, avstand, sakerstalld: null, niva: /** @type {'ejbedomd'} */ ('ejbedomd'), direktiv, granser: null };
-    const gr = granser || slumpensGranser(kv, ma);
+    const gr = granser || slumpensGranser(kvG, maG);
     const sakerstalld = isFinite(gr.lag) && isFinite(gr.hog) ? (kvot < gr.lag || kvot > gr.hog) : null;
     return { kvot, avstand, sakerstalld, niva: statusNiva(avstand, sakerstalld), direktiv, granser: gr };
 }

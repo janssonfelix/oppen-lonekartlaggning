@@ -3,9 +3,9 @@
 // ---- Storage tripwire (defensiv mot framtida GDPR-regressioner) ----
 // Verktyget får ALDRIG skriva till persistent lagring. Arkitekturellt löfte mot
 // användaren (dataskydd.md §2). AKTIVT spärrat här: localStorage,
-// sessionStorage (Storage.prototype) och document.cookie. IndexedDB/Cache API
-// används inte av någon kod eller något bibliotek (D3/XLSX/PapaParse/JSZip)
-// och täcks av kodgranskning + CSP, inte av denna runtime-spärr.
+// sessionStorage (Storage.prototype), document.cookie och BroadcastChannel.
+// IndexedDB/Cache API används inte av någon kod eller något bibliotek (D3/XLSX/PapaParse/JSZip)
+// och täcks av lint och kodgranskning (inte av CSP, enligt skydd.md S2), inte av denna runtime-spärr.
 // Se riskanalys.md §6.2.
 //
 // Tripwiren wrappar de relevanta API:erna så att de kastar ett tydligt fel vid skrivförsök — setItem,
@@ -49,9 +49,19 @@
                 configurable: true
             });
         }
+        // BroadcastChannel blockeras explicit
+        try {
+            Object.defineProperty(window, 'BroadcastChannel', {
+                value: function BroadcastChannel() {
+                    throw new Error('Persistent storage forbidden (BroadcastChannel). Se dataskydd.md, avsnitt 2.');
+                },
+                writable: true,
+                configurable: true
+            });
+        } catch (_e) { /* en webbläsare som inte låter egenskapen bytas */ }
     } catch (e) {
         // Vissa miljöer låser prototypes — då går vi vidare utan tripwire,
-        // CSP + kodgranskning är fortfarande aktiva skydd.
+        // lint och kodgranskning är fortfarande aktiva skydd.
         console.warn('Storage tripwire kunde inte installeras:', e.message);
     }
 })();

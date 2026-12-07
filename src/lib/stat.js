@@ -196,7 +196,7 @@ export function pVardeTvasidigt(t, n, k) {
     const df = n - k;
     if (!isFinite(t) || !(df > 0)) return NaN;
     const absT = Math.abs(t);
-    return 2 * (1 - tFordelningCdf(absT, df));
+    return 2 * tFordelningCdf(-absT, df);
 }
 
 /** Matrisprodukt C = A·B. */
@@ -259,6 +259,7 @@ export function invertera(A) {
  * @returns {null | {beta:number[], R2:number, n:number, k:number, vcovHC3:number[][], vcovClassic:number[][], rss:number, adjR2:number, sigma2:number, XtXinv:number[][], hHoga:number, utanSpridning:boolean}}
  */
 export function anpassaOLS(X, y, hTillagg = null) {
+    if (!X || !X.length || !X[0]?.length) return null;
     const n = X.length, k = X[0].length;
     if (n < k + 2) return null;
     // Indikatorerna gör X glest: varje rad har få nollskilda kolumner. Summorna räknas bara över dem, i samma ordning

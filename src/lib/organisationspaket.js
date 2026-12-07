@@ -245,7 +245,7 @@ export function tolkaPaket(text) {
     if (!o || typeof o !== 'object' || Array.isArray(o)) return { ok: false, fel: 'Filen är inte ett organisationspaket.' };
 
     if (o.format !== PAKET_FORMAT) return { ok: false, fel: 'Filen är inte ett organisationspaket för lönekartläggning.' };
-    if (typeof o.version !== 'number' || o.version > PAKET_VERSION) {
+    if (!Number.isInteger(o.version) || o.version < 1 || o.version > PAKET_VERSION) {
         return { ok: false, fel: `Paketet har version ${o.version}; verktyget läser version ${PAKET_VERSION}. Uppdatera verktyget.` };
     }
     const organisation = _text(o.organisation?.namn);

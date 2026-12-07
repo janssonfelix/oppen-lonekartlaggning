@@ -124,12 +124,12 @@ export async function beskedPdfZip() {
             const word = namn.find(n => /\.docx$/.test(n)), excel = namn.find(n => /\.xlsx$/.test(n)), bilder = namn.filter(n => /^diagram\/.+\.png$/.test(n));
             const wz = word ? await JSZip.loadAsync(await zip.file(word).async('uint8array')) : null;
             const wb = excel ? XLSX.read(await zip.file(excel).async('uint8array'), { type: 'array' }) : null;
-            const flikar = new Set(bilder.map(n => { const el = document.getElementById(n.slice(8, -4)); const p = el && el.closest('.view-panel'); return p ? p.id : '?'; }));
-            return { word, excel, bilder: bilder.length, wordBilder: wz ? Object.keys(wz.files).filter(n => n.startsWith('word/media/')).length : 0, blad: wb ? wb.SheetNames : [], besked: excelAlltBlad(), flikar: [...flikar],
+            const flikar = new Set(bilder.map(n => { const el = document.getElementById(n.slice(8, -4).replace(/^DEMO_/, '')); const p = el && el.closest('.view-panel'); return p ? p.id : '?'; }));
+            return { word, excel, bilder: bilder.length, demoBilder: bilder.every(n => /^diagram\/DEMO_/.test(n)), wordBilder: wz ? Object.keys(wz.files).filter(n => n.startsWith('word/media/')).length : 0, blad: wb ? wb.SheetNames : [], besked: excelAlltBlad(), flikar: [...flikar],
                 granska: bilder.some(n => /pag|granska/.test(n)), overlapp: document.getElementById('loading-overlay').style.display }; }, byte.toString('base64'));
         ok(fil.suggestedFilename() === 'DEMO_lonekartlaggning_export.zip' && !!z.word && z.wordBilder >= 4, `ZIP-filen bär Word-utkastet med sina bilder (${z.word}, ${z.wordBilder} bilder)`);
-        ok(z.excel === 'lonekartlaggning_komplett.xlsx' && JSON.stringify(z.blad) === JSON.stringify(z.besked), `ZIP-filen bär Excel-filen med alla flikar (${z.blad.length} blad, samma som förhandsbeskedet: ${z.blad.join(",")} | ${z.besked.join(",")})`);
-        ok(z.bilder >= 15 && z.flikar.length >= 5 && !z.granska, `ZIP-filen bär diagrammen i alla flikar, också de som inte öppnats (${z.bilder} bilder ur ${z.flikar.length} paneler), utom Personer att granska`);
+        ok(z.excel === 'DEMO_lonekartlaggning_komplett.xlsx' && JSON.stringify(z.blad) === JSON.stringify(z.besked), `ZIP-filen bär Excel-filen med alla flikar (${z.blad.length} blad, samma som förhandsbeskedet: ${z.blad.join(",")} | ${z.besked.join(",")})`);
+        ok(z.bilder >= 15 && z.demoBilder && z.flikar.length >= 5 && !z.granska, `ZIP-filen bär diagrammen i alla flikar, också de som inte öppnats (${z.bilder} bilder ur ${z.flikar.length} paneler), utom Personer att granska`);
         ok(z.overlapp === 'none', 'väntrutan är borta när filen är klar');
     }
 }

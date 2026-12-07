@@ -7,6 +7,21 @@ Datumformat: `ÅÅÅÅ.MM.DD` (CalVer). Varje version är ett bygge av en enda H
 Från och med nästa version har varje version en rad per ändring som en användare märker. Detaljerna står i
 referensen för området (`docs/README.md` listar dem) och i pull requesten.
 
+## 2026.12.06
+
+- **Tydligare namn på spridningsmåtten.** Tabellerna, formlerna och ordlistan skiljer nu tydligt mellan kvoten
+  `Lönespridning (P90/P10)` (Löneöversikt, Utforska och AID-kontroll) och det relativa spannet
+  `Lönespridning ((P90 − P10) / median)` (AID/BAS-tabellerna, årsbokslutet och årsjämförelsen).
+- **Säkrare och tydligare inläsning av lönefiler.** Tal med tusentalsavgränsare och decimalpunkt tolkas rätt i fler
+  format, Excel-datum blir inte längre felaktiga årskullar och tomma/felaktiga filer lämnar inget kvar av tidigare
+  tillstånd efter avbruten inläsning. Organisationspaketets filnamn i ZIP-exporten bär nu `DEMO_`-märke i demoläget,
+  och användartext neutraliseras i fler Excel-blad.
+- **Rättade statistiska tester och marginalfall.** `likalonslyftForMal` följer alltid den faktiska signifikansgränsen,
+  avvikelseberäkningen använder lämna-en-ute-baserad spridning, p-värden vid stora z-värden tappar inte precision,
+  Blinder–Oaxaca skyddar mot nollgap och livscykeln prövar ålder×kön-samspelet med samlat Wald-test.
+- **Stramare säkerhet och uppdaterad CSV-tolkare.** CSP-regeln för stilar använder enbart hash-kontrollsummor,
+  `BroadcastChannel` är spärrad även i statisk kontroll och PapaParse är uppgraderad till 5.7.1.
+
 ## 2026.11.25
 
 Lästa rad för rad före versionen: alla nio områden, i den djupa granskningen av hela repot.

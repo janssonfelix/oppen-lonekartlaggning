@@ -8,7 +8,7 @@ dataflöde, tekniska skydd, riskregister och verifieringslogg — finns i
 konsekvensbedömning (DPIA). Lagrumshänvisningarna samlas i
 [`lagrum.md`](../utveckling/lagrum.md).
 
-**Granskad mot koden:** 2026-11-27, i en läsning av koden rad för rad som fann avvikelser och rättade dem
+**Granskad mot koden:** 2026-12-06, i en granskning av kod, statistik, inläsning och säkerhet som rättade funna brister
 (riskanalysen §11). Granskningen är gjord med AI-verktyg och styrd av en person; ingen utomstående har granskat koden.
 
 ---

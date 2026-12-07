@@ -1,7 +1,7 @@
 # Dokumentation
 
 Dokumenten i `docs/`, med en ingång per läsare. Varje ingång listar dokumenten i den ordning de läses. Översikten
-över hela repot står i [`README.md`](../README.md) i roten. Ingången för AI-assistenter är [`CLAUDE.md`](../CLAUDE.md)
+över hela repot står i [`README.md`](../README.md) i roten. Ingången för AI-assistenter är [`AGENTS.md`](../AGENTS.md)
 i roten.
 
 Verktyget är ett proof of concept; vad det betyder står i README:s [*Status*](../README.md#status-ett-proof-of-concept).

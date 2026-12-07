@@ -90,7 +90,7 @@ export function arsbeloppMening(g, kostnadsval, kr) {
  * Grunderna för motiveringsförslagen till en prioriteringspost: deterministiska regler över gruppens rader, i den
  * ordning förslagen visas. Texterna skriver appen (byggMotiveringsforslag i src/app/55-prioritering.js).
  *
- * Koderna: `underlag` (ett kön under minsta gruppstorlek), `styrka` (skillnaden under detektionströskeln), `alder`
+ * Koderna: `underlag` (ett kön under minsta gruppstorlek), `styrka` (skillnaden under detektionströskeln och `post.n < 30`), `alder`
  * (könens medelålder skiljer minst 3 år), `kvintil` (kvinnor överrepresenterade i lägsta lönekvintilen; kräver
  * kTroskel för båda könen, ADR-12), `brist`, `snabbVinst`, `over` (mer än analyseraGrans % över referensen, samma
  * gräns som statusen Över referens) och `nara` (inom ±naraGrans % av referensen, minst akutMinN personer).

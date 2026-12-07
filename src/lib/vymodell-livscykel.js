@@ -45,10 +45,11 @@ export function livscykelKurvaUtelamnad(res, basRader, k) {
  * skillnaden mellan kvinnor och män (avståndet till lika lön, åt vilket håll det än går) är mer än 2 procentenheter större
  * vid spannets högsta ålder än vid dess lägsta, 'krympande' när den är mer än 2 mindre, och 'praktiskt konstant'
  * däremellan. Samma regel för analysen och punkten i Att göra.
- * @param {{gapFran:number, gapTill:number, kvAgePVal:number, kvAge2PVal:number}} res
+ * @param {{gapFran:number, gapTill:number, kvAgePVal:number, kvAge2PVal:number, samspelPVal?:number}} res
  */
 export function livscykelMonster(res) {
-    if (!samspelSakerstallt(res.kvAgePVal, res.kvAge2PVal)) return 'konstant';
+    const samspel = res.samspelPVal !== undefined ? samspelSakerstallt(res.samspelPVal) : samspelSakerstallt(res.kvAgePVal, res.kvAge2PVal);
+    if (!samspel) return 'konstant';
     const andring = Math.abs(res.gapTill) - Math.abs(res.gapFran);
     return andring > 2 ? 'växande' : andring < -2 ? 'krympande' : 'praktiskt konstant';
 }
@@ -70,13 +71,14 @@ export function vymodellLivscykel(res, { rader, k, huvud }) {
     const h = huvud && !huvud.error
         ? { adjR2: huvud.adjR2, gapPct: huvud.konPct, p: huvud.pValue, n: huvud.n, nKv: huvud.nKvAnalysed, nMa: huvud.nMaAnalysed } : null;
     const adjR2Delta = h && h.adjR2 != null ? (res.adjR2 - h.adjR2) * 100 : null;
+    const samspel = res.samspelPVal !== undefined ? samspelSakerstallt(res.samspelPVal) : samspelSakerstallt(res.kvAgePVal, res.kvAge2PVal);
     return {
         basRader,
         visade: basRader.filter(r => !(r.n < k)),
         utelamnade: basRader.filter(r => r.n < k).map(r => r.bas),
         kurvaUtelamnad: livscykelKurvaUtelamnad(res, basRader, k),
         kvotFran: 100 + res.gapFran, kvotTill: 100 + res.gapTill,
-        samspel: samspelSakerstallt(res.kvAgePVal, res.kvAge2PVal),
+        samspel,
         monster: livscykelMonster(res),
         huvud: h,
         sammaUrval: !h || (h.nKv === res.kvN && h.nMa === res.maN),

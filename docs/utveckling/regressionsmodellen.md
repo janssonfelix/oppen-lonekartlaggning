@@ -19,7 +19,7 @@ och upprepas inte här (avsnitt 9).
 | OLS med HC3, t-fördelningen och normalfördelningen | `src/lib/stat.js` |
 | Adaptrarna som läser appens tillstånd (`hamtaData()`, `statGolv()`, förklaringsmodellen, `harAlder()`) | `src/app/50-regressionsmodeller.js` |
 | Regressionskortets vymodell (ADR-99): stegen och budgeten efter tröskeln, kronexemplet, ansvarsraden, slutsatsen, BH-korrigeringen och signalen per BAS-intervall, BAS-effekterna efter tröskeln, varningarna om underlaget och tolkningen av gapet längs lönefördelningen | `src/lib/vymodell-regressionskort.js` (`vymodellRegressionskort`) |
-| Huvudregressionens adapter (`korOLSRegression`), modellpanelen, kvantilregressionens intervall och det som ritar regressionskortet (`ritaRegressionskort`) | `src/app/51-lika-arbete-regressionskort.js` |
+| Huvudregressionens adapter (`korOLSRegression`) och det som ritar regressionskortet (`ritaRegressionskort`); modellpanelen, kvantilregressionens intervall och Blinder-Oaxaca-kortet i `src/app/51-regression-paneler.js` | `src/app/51-lika-arbete-regressionskort.js` |
 | Livscykelanalysens vymodell: nivåerna per BAS-intervall efter tröskeln, kurvan, mönstret och jämförelsen med huvudmodellen | `src/lib/vymodell-livscykel.js` (`vymodellLivscykel`); ritas av `ritaLivscykel` i `src/app/52-livscykel.js` |
 | Noteringen om en bortvald variabel | `src/lib/rapportunderlag.js` (`bortvaltNotering`) |
 | Var uppstår löneskillnaden? | `src/lib/gapuppdelning.js`, `src/app/68-var-uppstar-gapet.js` |
@@ -58,9 +58,9 @@ observationer med hävstång över 0,99, och antalet står i kortets tekniska sp
 1 (en ensam person i en indikator, residualen 0) får vikten 0 i HC3; övriga bidrar, också de med hög hävstång.
 
 **Den råa skillnaden** bredvid (`rawGapPct`) är mediankvoten, (median kvinnor / median män − 1) · 100, inte en
-regression. **Den förklarade andelen** (`explainedShare`) är (|första steget| − |sista steget|) / |första steget| · 100
+regression. **Den förklarade andelen** (`explainedShare`) är (första steget − sista steget) / första steget · 100
 över stegen till och med modellens sista (avsnitt 4), när minst två steg kunde skattas och det första är större än
-0,1 i absolutbelopp.
+0,1 i absolutbelopp. När de strukturella variablerna vänder skillnadens tecken blir andelen över 100 %.
 
 **Tecknet.** Verktyget räknar varje löneskillnad som kvinnor mot män, (kvinnor − män) / män, negativ när kvinnor ligger
 lägre. Direktivets tecken, (män − kvinnor) / män, positivt när kvinnor ligger lägre, används bara i EU-lönerapporten
@@ -324,7 +324,7 @@ konvergerad när könskoefficientens egen ändring är under 1e-5 (`konKonverger
 (`ejKonvergerat` i `kvantilVymodell`).
 
 **Intervallen.** `kvantilBootstrap` i `src/lib/osakerhet.js` (i appen adaptern `_regKvantilBootstrap`, anropad av
-`_regKvantilBerakna` i `51-lika-arbete-regressionskort.js`) ger ett percentil-bootstrap-intervall för `konPct` vid
+`_regKvantilBerakna` i `51-regression-paneler.js`) ger ett percentil-bootstrap-intervall för `konPct` vid
 varje τ och för skillnaden P90 − P10: **B = 200** omsamplingar (`KVANTIL_KI_B`) av raderna med återläggning, seedade ur datat så att intervallet blir detsamma varje gång. Raderna
 sorteras först på en fast, fullständig nyckel (lön, kön, BAS-intervall, ålder, AID, yrke, ansvarsgrupp), så att
 omsamplingarna beror på raderna och inte på deras ordning i filen (ADR-86); två rader som är lika i nyckeln är
@@ -581,7 +581,7 @@ testerna speglar den.
 | `tests/stat.test.js` | OLS, HC3, `tFordelningCdf`, `tKvantil` mot t-tabellen, `pVardeTvasidigt` och matrisalgebran: egenskaper; `bhJustera` mot handräknade fall |
 | `tests/stat-referens.test.js` | Siffrorna mot fixturerna: OLS och HC3, t-fördelningen, kvantilregressionen (rang- och indikatordesignen), den stegvisa uppdelningen och Blinder-Oaxaca, också på vald modell; `bhJustera` mot statsmodels `multipletests(method='fdr_bh')` |
 | `tests/sektor.test.js` | Översikten per huvudområde: könskoefficienten som huvudregressionens på samma urval, med och utan ålder (mot stegen och mot `korOLSRegression`: koefficienten, gränserna, n och k), intervallet med HC3 och t-kvantil, k-villkoren, inget tal när kön och BAS inte går att skilja åt, och rubrikregeln |
-| `tests/regression.test.js` | `src/lib/regression.js` direkt: förklaringsmodellen som värde, stegen på vald modell, vad varje variabel tillför, `kvantilDesign` och `kvantilregressionAllaTau`, modellerna utan ålder och radfiltret |
+| `tests/regression.test.js` | `src/lib/regression.js` direkt: förklaringsmodellen som värde, stegen på vald modell, vad varje variabel tillför, `kvantilDesign` och `kvantilregressionAllaTau`, modellerna utan ålder, radfiltret, teckenbyte i `explainedShare`, `blinderOaxaca` vid nollgap och frihetsgradsskalningen med `yrkesgrupp: true` |
 | `tests/huvudregression.test.js` | `huvudregression` direkt i Node: könskoefficienten mot en egen designmatris på ett påhittat underlag, modellerna, reservsteget, golven 30 och 5, spärren för *Endast kön*, och fixturen med endast kön mot statsmodels |
 | `tests/huvudregression-adapter.test.js` | Att `korOLSRegression` ger exakt samma returvärde som `huvudregression` med samma argument (varje tal med `Object.is`), på demodatan, utan ålder och i reservsteget |
 | `tests/berakningar-las.test.js` | Ögonblicksbilden av hela returvärdet från `korOLSRegression` på demodatan |
@@ -601,6 +601,3 @@ testerna speglar den.
 
 Golden-facit och docx-facit (`tests/exports.golden.test.js`) är oförändrade i standardläget, vilket är kontrollen att
 standardmodellen räknar som före ADR-56.
-
-**Det som inte prövas för sig:** frihetsgradsskalningen när AID-etikett inom BAS är vald in i huvudtalet (avsnitt 4) har inget
-eget test av talen.

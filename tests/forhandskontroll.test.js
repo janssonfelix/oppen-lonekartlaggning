@@ -112,6 +112,15 @@ describe('byggForhandskontroll: felläsningar', () => {
         expect(fk.tolkning[0].celler.lon.text).toMatch(/^36 500,00 tolkat som 36\s500$/);
         expect(fk.tolkning[0].celler.lon.fel).toBeNull();
     });
+    it('formaterat tal och ålder med enhet upprepas inte som "tolkat som" när värdet är lika', () => {
+        const rader = trettio((r, i) => (i === 0
+            ? { ...r, ra: { ...r.ra, lon: '32 500', alder: '45 år', poang: '1 200' }, tolkat: { ...r.tolkat, lon: 32500, alder: 45, poang: 1200 }, status: { lon: 'ok', alder: 'ok', poang: 'ok' } }
+            : { ...r, ra: { ...r.ra, poang: '480' }, tolkat: { ...r.tolkat, poang: 480 }, status: { ...r.status, poang: 'ok' } }));
+        const fk = bygg(rader, { headers: [...HEADERS, 'Poäng'], mappning: { ...MAPPNING, poang: 'Poäng' } });
+        expect(fk.tolkning[0].celler.lon.text).toBe('32 500');
+        expect(fk.tolkning[0].celler.alder.text).toBe('45 år');
+        expect(fk.tolkning[0].celler.poang.text).toBe('1 200');
+    });
     it('födelseår: cellen visar 1978 tolkat som 48 år, sammandraget räknar raderna och det blir en varning', () => {
         const rader = trettio((r, i) => ({ ...r, ra: { ...r.ra, alder: String(1978 - (i % 10)) }, tolkat: { ...r.tolkat, alder: 48 + (i % 10) }, status: { ...r.status, alder: 'birthyear' } }));
         const fk = bygg(rader, { parseStats: stats({ alderFromBirthYear: 30 }) });

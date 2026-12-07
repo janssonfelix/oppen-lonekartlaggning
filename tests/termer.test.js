@@ -277,7 +277,7 @@ const UNDANTAG_FRASER = [
     { fil: 'src/lib/sakligaskal.js', fras: 'Dokumenterad yrkeserfarenhet', skal: 'kategorin Erfarenhet bland de sakliga skälen, personens erfarenhet' },
     { fil: 'src/index.html', fras: 'Markera som bristyrke: yrken som organisationen har svårt att rekrytera till', skal: 'vad ett bristyrke är (Prioritering), vardagligt ord' },
     { fil: 'src/index.html', fras: 'i lönefilen ofta Yrke eller Befattning', skal: 'lönefilens kolumnrubriker, som verktyget känner igen (TILLATNA_FALT)' },
-    { fil: 'src/app/32-filinlasning.js', fras: 'i lönefilen ofta Yrke eller Befattning', skal: 'lönefilens kolumnrubriker i kolumnmappningen, som verktyget känner igen (TILLATNA_FALT)' },
+    { fil: 'src/app/32-kolumnmappning.js', fras: 'i lönefilen ofta Yrke eller Befattning', skal: 'lönefilens kolumnrubriker i kolumnmappningen, som verktyget känner igen (TILLATNA_FALT)' },
     { fil: 'src/app/65-om-verktyget.js', fras: 'utbildning, yrkesval och anställningstid', skal: 'vardagligt ord om personers val, inte AID' },
     { fil: 'src/lib/demodata.js', fras: 'Yrkeslärare gymnasieskola', skal: 'AID:s egen etikett i det stora demot (som i aid-etiketter.js)' },
     { fil: 'src/lib/demodata.js', fras: 'Studie- och yrkesvägledare', skal: 'AID:s egen etikett i det stora demot (som i aid-etiketter.js)' },

@@ -321,9 +321,9 @@ describe('förra året: tabellen per BAS-intervall i rapportunderlaget och BAS-h
         };
         const { w } = medBokslut();
         const filer = await run(w);
-        expect(filer).toContain('diagram/chart-arsjamforelse-bas.png');
-        expect(filer).toContain('diagram/chart-arsjamforelse.png');
-        expect(await run(demo())).not.toContain('diagram/chart-arsjamforelse-bas.png');
+        expect(filer).toContain('diagram/DEMO_chart-arsjamforelse-bas.png');
+        expect(filer).toContain('diagram/DEMO_chart-arsjamforelse.png');
+        expect(await run(demo())).not.toContain('diagram/DEMO_chart-arsjamforelse-bas.png');
     });
 });
 

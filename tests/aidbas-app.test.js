@@ -131,9 +131,9 @@ describe('Likvärdigt arbete: avsnitten per BAS-intervall och den hierarkiska j�
         const w = fonster();
         w.__ritaFlik('likvardighet');
         const t = tabell(w, 'aidbas-likvardigt-tabell');
-        expect(t.rubriker).toEqual(['BAS-intervall', 'AID-kod', 'Etikettnamn', 'Antal', 'Andel kvinnor (%)', 'Andel kvinnor nationellt (%)', 'Klassning', 'Brukar anses kvinnodominerad', 'Medianlön', 'Lönespridning']);
+        expect(t.rubriker).toEqual(['BAS-intervall', 'AID-kod', 'Etikettnamn', 'Antal', 'Andel kvinnor (%)', 'Andel kvinnor nationellt (%)', 'Klassning', 'Brukar anses kvinnodominerad', 'Medianlön', 'Lönespridning ((P90 − P10) / median)']);
         // Grundvyn gömmer de nationella kolumnerna och spridningen bakom Fler kolumner (F14); exporten har alla kolumner.
-        expect(gomdaRubriker(w, 'aidbas-likvardigt-tabell')).toEqual(['Andel kvinnor nationellt (%)', 'Brukar anses kvinnodominerad', 'Lönespridning']);
+        expect(gomdaRubriker(w, 'aidbas-likvardigt-tabell')).toEqual(['Andel kvinnor nationellt (%)', 'Brukar anses kvinnodominerad', 'Lönespridning ((P90 − P10) / median)']);
         expect(w.__tabellTillMatris('aidbas-likvardigt-tabell')[0]).toEqual(t.rubriker);
         const b = () => tabell(w, 'aidbas-likvardigt-tabell').rader.find(r => r[1] === '3003');
         expect(b()[4]).toBe('60,0 %'); expect(b()[6]).toBe('Könsblandad'); expect(b()[8]).toBe('–');   // 5 personer: ingen median
@@ -218,7 +218,7 @@ describe('Excel (alla flikar): de fyra bladen', () => {
         expect(celler.some(([, c]) => c.z === '#,##0.0')).toBe(true);
         // Tabell 2, 3 och 4
         const lv = blad('Likvärdigt arbete');
-        expect(lv.find(r => r[0] === 'BAS-intervall')).toEqual(['BAS-intervall', 'AID-kod', 'Etikettnamn', 'Antal', 'Andel kvinnor (%)', 'Andel kvinnor nationellt (%)', 'Klassning', 'Brukar anses kvinnodominerad', 'Medianlön', 'Lönespridning']);
+        expect(lv.find(r => r[0] === 'BAS-intervall')).toEqual(['BAS-intervall', 'AID-kod', 'Etikettnamn', 'Antal', 'Andel kvinnor (%)', 'Andel kvinnor nationellt (%)', 'Klassning', 'Brukar anses kvinnodominerad', 'Medianlön', 'Lönespridning ((P90 − P10) / median)']);
         expect(lv.some(r => r[0] === 'Sammanfattning per BAS-intervall: högsta och lägsta medianlön bland kvinnodominerade grupper och bland övriga; skillnaden är högsta median övriga mot högsta kvinnodominerad.')).toBe(true);
         expect(lv.filter(r => r.length === 10 && r[0] !== 'BAS-intervall').map(r => `${r[0]} ${r[1]}`)).toEqual(['A 1001', 'B 3003', 'D 7007', 'E 2002', 'F 7007']);
         const par = blad('Hierarkisk jämförelse');

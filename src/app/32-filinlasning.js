@@ -2,14 +2,12 @@
 // Copyright 2026 Felix Jansson
 import { tolkaAnsvarskod } from '../lib/ansvar.js';
 import { forhandskontrollGranser } from '../lib/forhandskontroll.js';
-import { OBLIGATORISKA_ROLLER, profilFranMappning, valideraImportprofiler } from '../lib/importprofiler.js';
-import { _avkodaCsv, _bedomAnsvarKolumn, _faltIRad, bladetsSlut, _gissaTabellformat, _hittaCsvRubrik, hittaRubrikrad, _pnrSampelSteg, delaRader, gissaKolumnmappning, hittaKansligaKolumner, rubrikgrupper, sallsyntaNamnrader, yrkeNamnNyckel } from '../lib/inlasning.js';
+import { _avkodaCsv, _bedomAnsvarKolumn, _faltIRad, bladetsSlut, _gissaTabellformat, _hittaCsvRubrik, hittaRubrikrad, _pnrSampelSteg, delaRader, hittaKansligaKolumner, rubrikgrupper, sallsyntaNamnrader, yrkeNamnNyckel } from '../lib/inlasning.js';
 import { filStorlekFel } from '../lib/installningsgranser.js';
 import { arKvinna, arMan } from '../lib/kon.js';
-import { tolkaPaket } from '../lib/organisationspaket.js';
-import { ordForAntal, stor } from '../lib/termer.js';
+import { ordForAntal } from '../lib/termer.js';
 import { meddelaSkarmlasare, esc } from './01-html-och-tillganglighet.js';
-import { doljLaddning, _importprofilFor, _importprofilKalla, _importprofilLista, importprofilText, laddaNer, rapporteraFel, visaLaddning } from './03-hjalpfunktioner.js';
+import { doljLaddning, _importprofilFor, _importprofilLista, laddaNer, rapporteraFel, visaLaddning } from './03-hjalpfunktioner.js';
 import { ikon } from './03-ikoner.js';
 import { _hittaAnsvarKolumn, _lonefilensRubriker, minimeraLonerad } from './06-uppgiftsminimering.js';
 import { _kopplaNamnFalt, tillampaProfiletiketter, STANDARDPROFIL, sattJmfNamn, sattOrgNamn, synkaNamnFalt } from './07-standardinstallningar.js';
@@ -20,14 +18,15 @@ import { aterstallReferens, hamtaBasIntervall, state } from './12-tillstand.js';
 import { raknaBootstrapKI, fyllValjare, ritaKartlaggningensSteg, ritaUnderlagetsKvalitet, ritaKravstatus, ritaNyckeltal } from './13-oversikt.js';
 import { ritaExtremvarden } from './15-extremvarden-basrang.js';
 import { ritaKonsistenskontroll, ritaValideringsrapport, synkaDatakvalitetspanel } from './16-inlasningskontroll.js';
-import { _fkForFil, _fkPausa, _fkRaknaKon, _fkSlappVantande, _fkVantar, ritaForhandskontroll } from './17-forhandskontroll.js';
+import { _fkForFil, _fkPausa, _fkRaknaKon, _fkSlappVantande, ritaForhandskontroll } from './17-forhandskontroll.js';
 import { ritaAtgardslista } from './18-atgardslista.js';
 import { _ritaDemoruta } from './20-demodata-diagnostik.js';
 import { visningNy } from './23-exportgrind.js';
 import { uppdateraDataskyddsbesked } from './25-dataskyddsinfo.js';
 import { _aterstallInaktivitetstimer } from './28-vad-lagras-inaktivitet.js';
-import { lasInInbakatPaket, _paketFilnamn, _synkaOrgTyp, _tomStatistik, skapaPaketMedImportprofil } from './29-organisationspaket.js';
+import { lasInInbakatPaket, _synkaOrgTyp, _tomStatistik } from './29-organisationspaket.js';
 import { _aktivFlik, _visaFilkortet, lasUppFlikar } from './31-navigering.js';
+import { KOLUMNMAPPNING_ROLLER, _kolumnerSomSaknas, _kolumnval, _sattInlasningsstatus, _visaEjInlast, _visaKolumnmappning, aterstallFilruta, markeraFilrutaInlast, ritaFilrutor, visaKolumnmappningOmBehov } from './32-kolumnmappning.js';
 import { _fcGlomKnappresultat, _fcRensaParMal } from './36-loneoversyn.js';
 import { ritaReferensKort } from './38-referensfiler.js';
 import { ritaLoneoversikt } from './39-loneoversikt.js';
@@ -35,6 +34,8 @@ import { ritaAlderOchLon } from './40-alder-karriar.js';
 import { lsBasVymodell, ritaLoneskillnadPerBas } from './41-lika-arbete.js';
 import { korOLSRegression } from './51-lika-arbete-regressionskort.js';
 import { _hpRensaDemoSkal } from './56-handlingsplan.js';
+
+export { KOLUMNMAPPNING_ROLLER, _kolumnval, aterstallFilruta, markeraFilrutaInlast, ritaFilrutor, visaKolumnmappningOmBehov };
 
 // ---- File Upload: Struktur CSV ----
 // Radnummer i källfilen (Excel-numrering) på varje rårad — en Symbol, så att
@@ -173,10 +174,15 @@ function _efterInlastData() {
     // vid stora underlag. De körs EFTER att gränssnittet målats (deferrade i två steg så
     // statusnotisen hinner synas). Flikbesök renderar ändå on-demand via
     // ritaFlik, och exporterna räknar själva det som saknas (se exportAlltTillExcel).
+    _rensaBakgrundsTimers();
     const DEFER_NOTE = ' · förbereder analyser i bakgrunden…';
-    setTimeout(() => {
+    const t1 = setTimeout(() => {
+        const i1 = _bakgrundsTimers.indexOf(t1);
+        if (i1 >= 0) _bakgrundsTimers.splice(i1, 1);
         if (dataStatus) dataStatus.textContent += DEFER_NOTE;
-        setTimeout(() => {
+        const t2 = setTimeout(() => {
+            const i2 = _bakgrundsTimers.indexOf(t2);
+            if (i2 >= 0) _bakgrundsTimers.splice(i2, 1);
             try {
                 ritaLoneskillnadPerBas(lsBasVymodell());
                 ritaAlderOchLon("__ALLA__");
@@ -187,7 +193,9 @@ function _efterInlastData() {
                 visningNy();   // det som räknades i bakgrunden visas när fliken ritas om (ADR-81)
             }
         }, 50);
+        _bakgrundsTimers.push(t2);
     }, 0);
+    _bakgrundsTimers.push(t1);
 }
 
 // ---- CSV-mall: nedladdning ----
@@ -214,7 +222,7 @@ const XLS_FEL = 'Filen är i äldre Excel-format (.xls). Spara om som .xlsx elle
  * @throws {Error} om arbetsboken inte kan läsas eller saknar datarader.
  */
 function _xlsxTillObjekt(buf, synonymGroups, minHits = 2, profiler = []) {
-    const wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+    const wb = XLSX.read(new Uint8Array(buf), { type: 'array', cellNF: true });
     const sheetName = wb.SheetNames[0];
     const ws = wb.Sheets[sheetName];
     // Tabellen byggs bara fram till de celler som har värden: ett uppblåst område i bladet låser annars fliken.
@@ -226,7 +234,9 @@ function _xlsxTillObjekt(buf, synonymGroups, minHits = 2, profiler = []) {
         ws['!ref'] = XLSX.utils.encode_range(omrade);
     }
     const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: true });
-    const startRad = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0;
+    const refOmrade = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : { s: { r: 0, c: 0 } };
+    const startRad = refOmrade.s.r;
+    const startKol = refOmrade.s.c;
     if (!grid.length) throw new Error('Excel-bladet är tomt.');
     const hdrIdx = hittaRubrikrad(grid.map(r => [r || []]), synonymGroups, minHits, profiler).line;
     // En rubrik som återkommer döps om som PapaParse gör med CSV (Lön, Lön_1, …), så att den första kolumnen gäller i båda.
@@ -247,8 +257,19 @@ function _xlsxTillObjekt(buf, synonymGroups, minHits = 2, profiler = []) {
         let hasValue = false;
         headers.forEach((h, c) => {
             if (!h) return;
-            const v = r[c];
-            const s = v == null ? '' : String(v);
+            const cell = ws[XLSX.utils.encode_cell({ r: startRad + i, c: startKol + c })];
+            let s;
+            if (cell && cell.t === 'n' && cell.z && XLSX.SSF?.is_date?.(cell.z)) {
+                const d = XLSX.SSF.parse_date_code?.(cell.v);
+                s = d && d.y && d.m && d.d
+                    ? `${String(d.y).padStart(4, '0')}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`
+                    : (r[c] == null ? '' : String(r[c]));
+            } else {
+                const v = r[c];
+                s = v instanceof Date && !isNaN(v.getTime())
+                    ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`
+                    : (v == null ? '' : String(v));
+            }
             obj[h] = s;
             if (s.trim() !== '') hasValue = true;
         });
@@ -331,13 +352,27 @@ const _filLasningar = {};
 function _nyLasning(typ) { _filLasningar[typ] = (_filLasningar[typ] || 0) + 1; return _filLasningar[typ]; }
 function _senasteLasning(typ, nr) { return _filLasningar[typ] === nr; }
 
+// Bakgrundstimers för uppskjutna beräkningar efter inläsning; töms vid omstart eller Rensa all data.
+/** @type {ReturnType<typeof setTimeout>[]} */
+const _bakgrundsTimers = [];
+function _rensaBakgrundsTimers() {
+    while (_bakgrundsTimers.length) clearTimeout(_bakgrundsTimers.pop());
+}
+
+/** Avbryter pågående bakgrundstimers och väntande filläsningar samt nollställer mappningens statusminnen. */
+export function filinlasningRensa() {
+    _rensaBakgrundsTimers();
+    for (const typ of Object.keys(_filLasningar)) _filLasningar[typ] = (_filLasningar[typ] || 0) + 1;
+    _sattInlasningsstatus(false, '');
+}
+
 /**
  * @param {File} file
  * @param {Object<string,string>|null} [kolumnmappning] - En ny kolumnmappning att läsa filen med (Tillämpa mappning,
  *   Återställ verktygets val). Den gäller när filen blir inläst; avvisas filen, går den inte att läsa eller väljs Avbryt
  *   gäller den förra mappningen igen.
  */
-function lasInStrukturfil(file, kolumnmappning) {
+export function lasInStrukturfil(file, kolumnmappning) {
     // Storleken prövas innan filen läses eller tolkas: en för stor fil lämnar det som var inläst orört.
     const storlekFel = filStorlekFel(file.size, 'lonefil');
     if (storlekFel) { dataStatus.textContent = storlekFel; dataStatus.className = 'status-msg'; return; }
@@ -347,7 +382,7 @@ function lasInStrukturfil(file, kolumnmappning) {
     // alltid kan läsa om filen, även om filväljaren tömts. Nollas i rensaAllData.
     // Kolumnmappningen läser om den senast inlästa filen, också en som inte gav några rader; den sätts i finishLoad.
     visaLaddning();
-    _profilBesked = '';
+    _sattInlasningsstatus(null, '');
     /** @type {any} */
     let capturedHeaders = null;   // rubriker för kolumnmappnings-guiden
 
@@ -416,9 +451,10 @@ function lasInStrukturfil(file, kolumnmappning) {
     const tidigareImportprofil = state.importprofil;
     const valjImportprofil = headers => { state.importprofil = _importprofilFor(headers); };
     // Kolumnmappningen som filen läses med; den förra gäller igen om filen inte blir inläst (_aterstallTidigare).
+    // En uttrycklig mappning (Tillämpa/Återställ) gäller genast; annars sätts den i _lasLonefil när läsningen inte har avbrutits.
     const tidigareKolumnmappning = state.columnMap;
     const nyKolumnmappning = kolumnmappning === undefined ? state.columnMap : kolumnmappning;
-    state.columnMap = nyKolumnmappning;
+    if (kolumnmappning !== undefined) state.columnMap = nyKolumnmappning;
     const _aterstallTidigare = () => {
         state.ansvarKolumn = tidigareAnsvarKolumn;
         state.importprofil = tidigareImportprofil;
@@ -555,7 +591,7 @@ function lasInStrukturfil(file, kolumnmappning) {
             // Kolumnmappningen står kvar: med den pekar användaren ut kolumnerna i filen och läser in den igen.
             state.ansvarKolumn = tidigareAnsvarKolumn;
             state.importprofil = tidigareImportprofil;
-            _senasteInlasningLyckades = false;
+            _sattInlasningsstatus(false);
             state._lastStructureFile = file;
             state._dataHeaders = capturedHeaders || [];
             _visaEjInlast(saknas, parseStats);
@@ -577,7 +613,7 @@ function lasInStrukturfil(file, kolumnmappning) {
             state.filnamn = { ...(state.filnamn || {}), data: file ? file.name : null };
             state.dataAudit = parseStats;
             state._dataHeaders = capturedHeaders || [];
-            _senasteInlasningLyckades = true;
+            _sattInlasningsstatus(true);
             _efterInlastData();
             visaKolumnmappningOmBehov();   // visa guide om obligatoriska kolumner saknas
             // redovisa detekterat format (transparens)
@@ -628,6 +664,7 @@ function lasInStrukturfil(file, kolumnmappning) {
           failLoad(XLS_FEL);
           return;
       }
+      state.columnMap = nyKolumnmappning;
       if (fmt === 'xlsx') {
           // Excel-väg: hela bladet läses (kan inte strömmas), därefter exakt
           // samma pipeline som CSV — inläsningskontrollen på sample, sedan processRow.
@@ -672,7 +709,18 @@ function lasInStrukturfil(file, kolumnmappning) {
             // inte kan retain'a raden i sin interna struktur.
             results.data = null;
         },
-        complete: () => {
+        complete: (results) => {
+            if (!capturedHeaders && results?.meta?.fields?.length) {
+                capturedHeaders = results.meta.fields.slice();
+                valjImportprofil(capturedHeaders);
+            }
+            if (!capturedHeaders && linjer.length && linjer[0].trim()) {
+                const hdrParsed = Papa.parse(linjer[0], { header: true, delimiter: detectedDelim });
+                if (hdrParsed?.meta?.fields?.length) {
+                    capturedHeaders = hdrParsed.meta.fields.slice();
+                    valjImportprofil(capturedHeaders);
+                }
+            }
             // Inläsningskontrollen på samplet från hela filen; fälls filen släpps de lästa raderna.
             if (sampleBuffer && sampleBuffer.length > 0) {
                 const sensitive = hittaKansligaKolumner(sampleBuffer, capturedHeaders);
@@ -705,300 +753,6 @@ function _beskedEfterOversikt(franOversikt) {
     if (document.querySelector('#column-map-panel select.colmap-saknas')) _visaKolumnmappning();
 }
 
-// Kolumnmappnings-guide. Visas efter inläsning om en obligatorisk roll
-// inte kunde auto-matchas mot någon CSV-rubrik (olika personalsystem döper
-// kolumner olika). Låter användaren peka ut rätt kolumn och läsa in igen.
-// Vilka roller som är obligatoriska står i OBLIGATORISKA_ROLLER (lib/importprofiler.js); ålder är valfri men
-// rekommenderad (ADR-64).
-export const KOLUMNMAPPNING_ROLLER = [
-    { role: 'bas',    label: stor(T.niva.en) },
-    // Fältet är AID-etiketten; kolumnen i lönefilen heter ofta något annat, och tipset säger det.
-    { role: 'yrke',   label: stor(T.enhet.en), tips: 'i lönefilen ofta Yrke eller Befattning' },
-    { role: 'lon',    label: 'Månadslön' },
-    { role: 'alder',  label: 'Ålder' },
-    { role: 'kon',    label: 'Kön' },
-    { role: 'poang',  label: 'Arbetsvärdering (poäng)' },
-    { role: 'ansvar', label: 'Ansvarskod (AID)' }
-].map(r => ({ ...r, required: OBLIGATORISKA_ROLLER.includes(r.role) }));
-/**
- * Vilka värden kolumnmappningen har för varje roll: det användaren valt, annars importprofilen som gäller för
- * rubrikerna (organisationspaketets, konfigurationsfilens, de inbyggda), annars det som känns igen på delsträng.
- */
-export function _kolumnval(headers) {
-    const auto = gissaKolumnmappning(headers), eff = {};
-    const profil = _importprofilFor(headers);
-    const prof = profil ? profil.mappning : {};
-    KOLUMNMAPPNING_ROLLER.forEach(({ role }) => {
-        const vald = state.columnMap && state.columnMap[role];   // en vald rubrik gäller bara om filen har den
-        eff[role] = role === 'ansvar' && state.columnMap?.ansvar === '' ? '' : (vald && headers.includes(vald) ? vald : '') || prof[role] || auto[role] || '';
-    });
-    /** @type {{[roll: string]: string|null}} */
-    const kand = { ...auto, ...prof };   // det som känns igen utan att användaren valt: profilen före delsträngarna
-    return { auto: kand, eff, profil };
-}
-
-// ---- Spara en gjord mappning som importprofil ----
-// Knappen visas när kolumnerna pekats ut för hand och filen därefter lästs in. Profilen bär bara filens rubriknamn
-// (src/lib/importprofiler.js) och sparas för sessionen; konfigurationsfilen tar den med till nästa gång.
-let _senasteInlasningLyckades = false;
-let _profilBesked = '';
-const IMPORTPROFIL_STANDARDNAMN = 'Vår personallista';
-const IMPORTPROFIL_NAMNFEL = 'Profilen sparades inte: namnet ska vara högst 80 tecken och får inte likna ett personnummer.';
-
-/** Den gjorda mappningen som profil (källan konfiguration), eller null när den inte går att spara. */
-function _profilUrMappning(namn) {
-    const headers = state._dataHeaders || [];
-    return profilFranMappning({ namn, kalla: 'konfiguration', mappning: _kolumnval(headers).eff, rubriker: headers });
-}
-/** En sparad profil med samma rubriker som den gjorda mappningen, eller null. */
-function _sparadProfilForMappning() {
-    const p = _profilUrMappning(IMPORTPROFIL_STANDARDNAMN);
-    if (!p) return null;
-    const nyckel = JSON.stringify(p.rubriker);
-    return (state.importprofiler || []).find(x => JSON.stringify(x.rubriker) === nyckel) || null;
-}
-/**
- * Sparar den gjorda mappningen som importprofil för sessionen (ersätter en egen profil med samma id).
- * @returns {{ok:true, profil:any}|{ok:false, fel:string}}
- */
-function sparaImportprofil(namn) {
-    const p = _profilUrMappning(String(namn ?? '').trim() || IMPORTPROFIL_STANDARDNAMN);
-    if (!p) return { ok: false, fel: IMPORTPROFIL_NAMNFEL };
-    const ovriga = (state.importprofiler || []).filter(x => !(x.kalla === 'konfiguration' && x.id === p.id));
-    const egna = ovriga.filter(x => x.kalla === 'konfiguration');
-    const kontroll = valideraImportprofiler([...egna, p], { kalla: 'konfiguration' });
-    if (kontroll.fel) return { ok: false, fel: `Profilen sparades inte: ${kontroll.fel} Ta bort någon i Inställningar först.` };
-    state.importprofiler = [...ovriga, p];
-    return { ok: true, profil: p };
-}
-/**
- * Bygger ett nytt organisationspaket ur det inlästa paketets egna delar och profilen, och laddar ner det. Paketet
- * prövas som vid inläsning; formuläret Skapa paket läses inte.
- */
-function laggTillImportprofilIPaket(profil) {
-    if (!state.paket) return { ok: false, fel: 'Inget organisationspaket är inläst.' };
-    // Paketet byggs ur det inlästa paketets delar; formuläret Skapa paket påverkar det inte och prövas inte här.
-    const paket = skapaPaketMedImportprofil(profil);
-    const kontroll = tolkaPaket(JSON.stringify(paket));
-    if (!kontroll.ok) return { ok: false, fel: 'Paketet kan inte skapas: ' + kontroll.fel };
-    const blob = new Blob([JSON.stringify(paket, null, 2)], { type: 'application/json' });
-    return { ok: true, filnamn: laddaNer(blob, _paketFilnamn(paket.organisation.namn)) };
-}
-/** Rutan längst ned i kolumnmappningen: spara mappningen, eller vilken profil den redan är sparad som. */
-function _importprofilRuta(missing) {
-    if (!_senasteInlasningLyckades || !state.columnMap || missing.length || !state.data.length || !_profilUrMappning(IMPORTPROFIL_STANDARDNAMN)) return '';
-    const sparad = _sparadProfilForMappning();
-    const besked = `<p id="colmap-profil-status" class="text-dampad-sm marg-6-0" role="status">${esc(_profilBesked)}</p>`;
-    const paketKnapp = state.paket ? ` <button id="colmap-till-paket" class="btn btn-secondary btn-sm" type="button">Lägg till i organisationspaketet</button>` : '';
-    if (sparad) {
-        return `<div class="colmap-profil ram-t-1-kant pad-t-10 marg-t-12">
-            <p class="fs-sm marg-6-0">${ikon('bock')} Sparad som importprofil <strong>${esc(sparad.namn)}</strong> (${esc(_importprofilKalla(sparad.kalla))}).
-            Spara konfigurationen i Spara och jämför år så följer den med till nästa gång.</p>
-            ${state.paket && sparad.kalla !== 'organisationspaket' ? `<div class="rad-bryt gap-10">${paketKnapp.trim()}</div>` : ''}${besked}</div>`;
-    }
-    return `<div class="colmap-profil ram-t-1-kant pad-t-10 marg-t-12">
-        <strong class="fs-sm">Spara mappningen</strong>
-        <p class="text-dampad-sm lh-1_5 marg-6-0">Nästa gång en fil med samma rubriker läses in känns kolumnerna igen utan mappning. Profilen bär bara rubrikernas namn, inga värden ur filen. Den följer med när du sparar konfigurationen${state.paket ? ', och kan läggas till i organisationspaketet så att fler får den' : ''}.</p>
-        <div class="rad-bryt botten gap-10">
-            <label class="faltkolumn"><span>Profilens namn</span>
-                <input type="text" id="colmap-profil-namn" class="form-select" maxlength="80" autocomplete="off" value="${esc(IMPORTPROFIL_STANDARDNAMN)}"></label>
-            <button id="colmap-spara-profil" class="btn btn-primary btn-sm" type="button">Spara som importprofil</button>${paketKnapp}
-        </div>${besked}</div>`;
-}
-/** De obligatoriska roller som ingen rubrik i filen svarar mot. */
-function _kolumnerSomSaknas(headers) {
-    const { eff } = _kolumnval(headers);
-    return KOLUMNMAPPNING_ROLLER.filter(r => r.required && !eff[r.role]);
-}
-/**
- * Filen gav inget underlag: obligatoriska kolumner känns inte igen, eller ingen rad gick att använda. Filkortet säger
- * det i varningsfärg, flikarna låses inte upp, och kolumnmappningen rullas in i bild med fokus i första fältet som
- * saknar kolumn.
- */
-function _visaEjInlast(saknas, stats) {
-    doljLaddning();
-    const harUnderlag = state.data.length > 0;
-    const skal = [];
-    if (saknas.length) skal.push(`filens rubriker kändes inte igen (${saknas.map(m => m.label).join(', ')} saknas)`);
-    else {
-        const n = (antal, text) => { if (antal) skal.push(`${antal} ${antal === 1 ? 'rad' : 'rader'} ${text}`); };
-        n(stats.excludedNoBas, `utan ${T.niva.en}`);
-        n(stats.excludedZeroLon, 'utan lön');
-        n(stats.excludedMissingKon, 'utan kön');
-        if (!skal.length) skal.push('filen har inga rader');
-    }
-    dataStatus.textContent = `Inga rader lästes in: ${skal.join(', ')}.`
-        + (saknas.length ? ' Peka ut kolumnerna i kolumnmappningen nedan.' : '')
-        + (harUnderlag ? ' Det tidigare inlästa underlaget ligger kvar.' : '');
-    dataStatus.className = 'status-msg warning';
-    if (!harUnderlag) {
-        const badge = document.querySelector('#upload-cell-data .upload-badge');
-        if (badge) {
-            badge.classList.remove('required', 'optional', 'loaded');
-            badge.classList.add('varning');
-            badge.textContent = saknas.length ? 'Kolumnmappning behövs' : 'Inga rader lästa';
-        }
-    }
-    visaKolumnmappningOmBehov();
-    _visaKolumnmappning();
-}
-/** Fäller ut kolumnmappningen, rullar den in i bild och sätter fokus i första fältet som saknar kolumn. */
-function _visaKolumnmappning() {
-    const panel = document.getElementById('column-map-panel');
-    if (!panel) return;
-    // Mappningen står i Filer och kvalitet: fliken visas om filen lästes in medan en annan flik var öppen.
-    const filer = document.querySelector('.nav-item[data-tab="filer"]');
-    if (filer && !filer.classList.contains('active')) /** @type {HTMLElement} */ (filer).click();
-    panel.querySelector('details')?.setAttribute('open', '');
-    panel.scrollIntoView?.({ block: 'center' });
-    /** @type {HTMLInputElement} */ ((panel.querySelector('select.colmap-saknas') || panel.querySelector('select')))?.focus?.({ preventScroll: true });
-}
-export function visaKolumnmappningOmBehov() {
-    const headers = state._dataHeaders || [];
-    let panel = document.getElementById('column-map-panel');
-    // En fil som väntar på Läs in (förhandskontrollen) har inte tagit över rubrikerna: förra filens mappning visas inte.
-    if (_fkVantar) { if (panel) panel.style.display = 'none'; return; }
-    const row = document.getElementById('upload-row');
-    if (!panel && row && row.parentNode) {
-        panel = document.createElement('div');
-        panel.id = 'column-map-panel';
-        panel.style.marginTop = '12px';
-        row.parentNode.insertBefore(panel, row.nextSibling);
-    }
-    if (!panel) return;
-    if (!headers.length) { panel.style.display = 'none'; panel.innerHTML = ''; return; }
-
-    const { auto, eff, profil } = _kolumnval(headers);
-    const profilRad = profil ? `<p class="colmap-kand fs-sm marg-6-0">${esc(importprofilText(profil))}</p>` : '';
-    const missing = KOLUMNMAPPNING_ROLLER.filter(r => r.required && !eff[r.role]);
-
-    const selects = KOLUMNMAPPNING_ROLLER.map(({ role, label, required, tips }) => {
-        const opts = ['<option value="">— ingen —</option>']
-            .concat(headers.map(h => `<option value="${esc(h)}"${eff[role] === h ? ' selected' : ''}>${esc(h)}</option>`))
-            .join('');
-        const saknas = required && !eff[role];
-        return `<label class="faltkolumn">
-            <span>${esc(label)}${required ? ' <span class="f-kritisk">*</span>' : ' <span class="f-dampad">(valfri)</span>'}${tips ? ` <span class="f-dampad">(${esc(tips)})</span>` : ''}</span>
-            <select data-colmap-role="${role}" class="form-select${saknas ? ' colmap-saknas' : ''}">${opts}</select>
-        </label>`;
-    }).join('');
-
-    const head = missing.length
-        ? `<strong class="f-kritisk">${ikon('statusVarning')} Kolumnmappning behövs</strong>
-           <p class="fs-sm lh-1_5 marg-6-0">Verktyget kände inte igen ${missing.map(m => `<strong>${esc(m.label)}</strong>`).join(', ')}. Peka ut rätt kolumn nedan och läs in igen.</p>
-           <p class="colmap-rubriker f-dampad fs-sm lh-1_5 marg-6-0">Filens rubriker: ${headers.map(h => `<code>${esc(h)}</code>`).join(', ')}</p>${profilRad}`
-        : `<strong>${ikon('bock')} Kolumnerna kändes igen</strong>
-           <p class="text-dampad-sm marg-6-0">Verktyget kände igen alla obligatoriska kolumner. Justera vid behov om någon matchats fel.</p>${profilRad}`;
-
-    panel.innerHTML = `
-        <details class="card${missing.length ? ' ram-v-3-kritisk' : ''}" open>
-            <summary class="pekare fw-600 pad-6-0">Kolumnmappning (filens kolumner till verktygets fält)</summary>
-            <div class="pad-t-10">
-                ${head}
-                <div class="rutnat gap-12 kolumner-auto-200 marg-10-0">${selects}</div>
-                <div class="rad-bryt gap-10">
-                    <button id="colmap-apply" class="btn btn-primary btn-sm" type="button">Tillämpa mappning &amp; läs in igen</button>
-                    <button id="colmap-reset" class="btn btn-secondary btn-sm" type="button">Återställ verktygets val</button>
-                </div>
-                ${_importprofilRuta(missing)}
-            </div>
-        </details>`;
-    panel.style.display = 'block';
-
-    const namnFalt = () => /** @type {HTMLInputElement|null} */ (panel.querySelector('#colmap-profil-namn'));
-    const visaBesked = text => { _profilBesked = text; visaKolumnmappningOmBehov(); meddelaSkarmlasare(text); };
-    panel.querySelector('#colmap-spara-profil')?.addEventListener('click', () => {
-        const r = sparaImportprofil(namnFalt()?.value);
-        visaBesked(r.ok ? `Importprofilen ${r.profil.namn} är sparad för sessionen.` : r.fel);
-    });
-    panel.querySelector('#colmap-till-paket')?.addEventListener('click', () => {
-        // Rutan har namnfältet tills profilen är sparad; därefter gäller den sparade profilen.
-        let profil = _sparadProfilForMappning();
-        if (namnFalt()) {
-            const r = sparaImportprofil(namnFalt()?.value);
-            if (!r.ok) { visaBesked(r.fel); return; }
-            profil = r.profil;
-        }
-        if (!profil) { visaBesked(IMPORTPROFIL_NAMNFEL); return; }
-        const n = laggTillImportprofilIPaket(profil);
-        visaBesked(n.ok ? `Ett nytt organisationspaket med importprofilen ${profil.namn} är nedladdat (${n.filnamn}). Dela det i stället för det förra.` : n.fel);
-    });
-
-    panel.querySelector('#colmap-apply')?.addEventListener('click', () => {
-        const map = {};
-        panel.querySelectorAll('[data-colmap-role]').forEach(sel => {
-            const role = sel.getAttribute('data-colmap-role');
-            if (/** @type {HTMLInputElement} */ (sel).value) map[role] = /** @type {HTMLInputElement} */ (sel).value;
-            // Ansvarskoden är valfri personuppgift: ett aktivt "— ingen —" ska stå sig mot autoigenkänningen.
-            else if (role === 'ansvar' && auto.ansvar) map.ansvar = '';
-        });
-        const nyMappning = Object.keys(map).length ? map : null;
-        const f = state._lastStructureFile;
-        if (f) lasInStrukturfil(f, nyMappning);
-        else { state.columnMap = nyMappning; dataStatus.textContent = 'Läs in filen igen för att tillämpa mappningen.'; dataStatus.className = 'status-msg'; }
-    });
-    panel.querySelector('#colmap-reset')?.addEventListener('click', () => {
-        const f = state._lastStructureFile;
-        if (f) lasInStrukturfil(f, null);
-        else state.columnMap = null;
-    });
-}
-
-// ---- Markera upload-cell som "loaded" + visuell badge ----
-export function markeraFilrutaInlast(cellId, badgeText) {
-    const cell = document.getElementById(cellId);
-    if (!cell) return;
-    cell.classList.remove('required', 'optional');
-    cell.classList.add('loaded');
-    const badge = cell.querySelector('.upload-badge');
-    if (badge) {
-        badge.classList.remove('required', 'optional', 'varning');
-        badge.classList.add('loaded');
-        badge.innerHTML = `${ikon('bock', 12)} ${esc(badgeText || 'Inläst')}`;   // bocken är en linjeikon, texten säger resten
-    }
-    const inl = cell.querySelector('.upload-inlast');
-    if (inl) /** @type {HTMLElement} */ (inl).hidden = false;
-    ritaFilrutor();
-}
-export function aterstallFilruta(cellId, originalClass, originalBadge) {
-    const cell = document.getElementById(cellId);
-    if (!cell) return;
-    // classList.add kastar på tokens med mellanslag ("upload-cell required") —
-    // splitta så "Rensa all data" inte avbryts halvvägs.
-    const tokens = String(originalClass || '').split(/\s+/).filter(Boolean);
-    cell.classList.remove('loaded');
-    if (tokens.length) cell.classList.add(...tokens);
-    const badge = cell.querySelector('.upload-badge');
-    if (badge) {
-        badge.classList.remove('loaded', 'varning');
-        // Badgen ska bara ha badge-varianten (required/optional), inte cell-klasser
-        const badgeTokens = tokens.filter(t => t === 'required' || t === 'optional');
-        if (badgeTokens.length) badge.classList.add(...badgeTokens);
-        badge.textContent = originalBadge;
-    }
-    const inl = cell.querySelector('.upload-inlast');
-    if (inl) /** @type {HTMLElement} */ (inl).hidden = true;
-    ritaFilrutor();
-}
-
-// Filnamnsraden i varje inläst filruta (ADR-36).
-export function ritaFilrutor() {
-    const fn = state.filnamn || {};
-    const rad = (cellId, text) => {
-        const el = document.querySelector(`#${cellId} .upload-filnamn`);
-        if (el) el.innerHTML = text ? `${ikon('bock', 14)} ${esc(text)}` : '';
-    };
-    rad('upload-cell-data', state.isDemo ? (state.demoStort ? 'Demodata, stort demo' : 'Demodata') : fn.data);
-    rad('upload-cell-policy', state.policyKalla === 'paket' ? 'Ur organisationspaketet' : state.policyKalla === 'demo' ? 'Demots ställningstagande' : fn.policy);
-    rad('upload-cell-stat', state.statistikKalla === 'paket' ? 'Ur organisationspaketet' : state.statistikKalla === 'demo' ? 'Demots jämförelsestatistik' : fn.statistik);
-    // Lönefilens importprofil: "Känd uppsättning: Namn (källa)". Demodatan läses inte ur en fil.
-    const ip = /** @type {HTMLElement|null} */ (document.querySelector('#upload-cell-data .upload-importprofil'));
-    if (ip) {
-        const t = !state.isDemo && state.data.length ? importprofilText(state.importprofil) : '';
-        ip.textContent = t;
-        ip.hidden = !t;
-    }
-}
 
 /** Det som körs vid laddning, i filens ordning; src/app/index.js anropar delarnas uppstart i sifferordning. */
 export function uppstartFilinlasning() {
