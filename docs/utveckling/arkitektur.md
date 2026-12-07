@@ -66,6 +66,7 @@ importerna: varje modul står i tabellen med just de moduler den importerar.
 | Referenser och jämförelse | `referens` | – |
 |  | `referenser` | `lonepolitik` |
 |  | `lonepolitik` | `aid`, `kon`, `stat` |
+|  | `malbild-jamforelse` | `aid`, `inlasning`, `kon`, `lonepolitik`, `stat` |
 |  | `jamforelse` | `aid`, `kon`, `stat`, `termer` |
 |  | `skrreferens` | `aid`, `skr-personal` |
 |  | `skr-personal` | – |

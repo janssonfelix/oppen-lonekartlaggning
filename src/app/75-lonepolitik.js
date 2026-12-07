@@ -33,6 +33,7 @@ import { PALETT, URVAL } from './10-diagramtema.js';
 import { markeringFor } from './11-markering.js';
 import { laggTillTabellverktyg, hamtaData, policyFor, policyNivaEtikett, referensKortnamn, referensNamn, state } from './12-tillstand.js';
 import { statusMarke } from './13-oversikt.js';
+import { oppnaGruppdossier } from './80-gruppdossier.js';
 import { _laSlutsats } from './41-lika-arbete.js';
 import { konsklassNu } from './45-aid-bas-tabeller.js';
 import { kTroskelLank } from './86-installningar.js';
@@ -176,7 +177,7 @@ function _lpRitaBandkarta(karta) {
     const el = document.getElementById('chart-lp-bandmap');
     if (!el) return;
     if (!karta.bas.length) { _lpIngetDiagram(el, `${stor(adjektiv({ utrum: 'ingen', neutrum: 'inget', plural: 'inga' }, T.niva))} ${T.niva.en} har ett användbart P10–P90-spann i policyn.`); return; }
-    ritaFigur(el, _lpBandkartaFigur(karta), { hojd: 460 });
+    ritaFigur(el, _lpBandkartaFigur(karta), { hojd: 460, vidKlick: d => { if (d?.aid != null && d?.bas != null) oppnaGruppdossier(`${d.aid}|${d.bas}`); } });
 }
 
 // Yrkesgruppernas könsdominans efter andelen kvinnor i procent: namn, färg och villkor. Bandkartan och statistikens
@@ -196,7 +197,7 @@ function _lpBandkartaFigur({ bas, punkter }) {
     const refMed = b => (b.pol.med > 0 ? b.pol.med : (b.pol.p10 + b.pol.p90) / 2);
     const medOrgBand = bas.filter(b => b.orgBand);
     const pts = punkter.map(p => ({ x: 'BAS ' + p.bas, y: p.median, forskjutning: p.forskjutning,
-        storlek: Math.max(3.5, Math.min(9, Math.sqrt(p.n) * 1.1)), kvAndel: p.kvAndel, n: p.n, yrke: p.yrke, bas: p.bas, niva: p.niva, markering: markeringFor(p.bas, p.aid) }));
+        storlek: Math.max(3.5, Math.min(9, Math.sqrt(p.n) * 1.1)), kvAndel: p.kvAndel, n: p.n, aid: p.aid, yrke: p.yrke, bas: p.bas, niva: p.niva, markering: markeringFor(p.bas, p.aid) }));
     return { beskrivning: `Referensens lönespann och organisationens faktiska lönespann per ${T.niva.en}, med varje ${genitiv(T.enhet.en)} median inlagd som punkt. Samma värden finns i tabellen nedan.`,
         urval: [URVAL.bas, URVAL.yrkesgrupp, URVAL.konsdominans, URVAL.antal], x: { skala: 'band', ordning: bas.map(x) }, y: { skala: 'linjar', titel: 'Månadslön', format: 'kr' },
         lager: [
@@ -270,7 +271,7 @@ function _lpFigurEfterlevnad(rows) {
     });
     return { beskrivning: `Andel anställda under, inom och över ställningstagandets lönespann per ${T.niva.en}`,
         urval: URVAL.bas, x: { skala: 'band' }, y: { skala: 'linjar', titel: 'Andel av de anställda (%)', doman: [0, 100] },
-        hojd: Math.max(260, 60 + rows.length * 38),
+        hojd: 320,
         // Två nyanser kring en neutral mitt (under — inom — över), inte rött och grönt: läget i spannet är en riktning.
         lager: [serie('Under P10', _LP_LAGE.under, 'under'), serie('Inom spann', _LP_LAGE.inom, 'within'),
                 serie('Över P90', _LP_LAGE.over, 'over')] };
@@ -280,6 +281,9 @@ function _lpFigurEfterlevnad(rows) {
 // andel utanför spannet överst. Andelen inom spannet ritas inte — den står i tipset. Under-lagret har negativa
 // värden för att hamna till vänster och är märkt `absolut`, så diagramdatan bär andelen utan tecken.
 let _lpEfterlevnadVy = 'staplad';   // 'staplad' | 'mitt' — användarens val, gäller tills sidan laddas om
+
+/** Nollställer vyvalet vid Rensa all data (26-rensning.js). */
+export function lonepolitikSlapp() { _lpEfterlevnadVy = 'staplad'; }
 function _lpFigurEfterlevnadMitt(rows) {
     const pct = (v, n) => +((v / n) * 100).toFixed(1);
     const sorterade = rows.slice().sort((a, b) => (b.compliance.under + b.compliance.over) / b.compliance.n - (a.compliance.under + a.compliance.over) / a.compliance.n);

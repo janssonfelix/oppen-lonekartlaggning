@@ -236,9 +236,17 @@ describe('Alla diagram: grupperna och kopiorna', () => {
     it('flikarna utan grupp har inga diagram ritade med diagramkärnan', () => {
         const w = createAppWindow();
         w.__lasInDemodata();
-        for (const f of ['dashboard', 'filer', 'bestammelser', 'handlingsplan']) w.__ritaFlik(f);
-        const iFlik = w.eval("[..._rfBehallare].filter(el => el.isConnected && ['dashboard', 'filer', 'bestammelser', 'handlingsplan'].includes(_egFlikFor(el))).map(el => el.id)");
+        for (const f of ['dashboard', 'filer', 'bestammelser']) w.__ritaFlik(f);
+        const iFlik = w.eval("[..._rfBehallare].filter(el => el.isConnected && ['dashboard', 'filer', 'bestammelser'].includes(_egFlikFor(el))).map(el => el.id)");
         expect(iFlik).toEqual([]);
+    });
+
+    it('Handlingsplan får en grupp i Alla diagram när sakliga skäl finns', () => {
+        const w = fonster(), d = w.document;
+        d.getElementById('ut-flik-alla').click();
+        const g = oppnaGrupp(w, 'handlingsplan');
+        expect(g).toBeTruthy();
+        expect(kopior(g).map(k => k.id)).toContain('ut-diagram-chart-hp-skal');
     });
 });
 

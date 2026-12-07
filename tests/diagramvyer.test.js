@@ -776,7 +776,9 @@ describe('Livscykel: lifecycle-chart', () => {
             ['linje', 'Kvinna (predikterad lön)', 'hel'], ['linje', 'Man (predikterad lön)', 'streckad']]);
         expect(f.lager[0].data[0]).toEqual({ x: 25, lag: 27100, hog: 28900 });
         expect(f.beskrivning).toMatch(/BAS 5 .*[-−]3[.,]4 procent.*[-−]6[.,]1 procent/);
-        expect(vanliga(f.lager[2].tips({ x: 45, y: 32000 }))).toEqual([['Kvinna, 45 år'], ['Predikterad lön', '32 000 kr']]);
+        expect(vanliga(f.lager[2].tips({ x: 45, y: 32000, lo: 31100, hi: 32900 }))).toEqual([
+            ['Kvinna, 45 år'], ['Predikterad lön', '32 000 kr'], ['95 % KI', '31 100–32 900 kr']
+        ]);
         expect(() => valideraFigur(f, 't')).not.toThrow();
         const rader = figurTillTabell(f);
         expect(rader[0]).toEqual(expect.arrayContaining(['Undre', 'Övre']));
@@ -1779,12 +1781,12 @@ describe('radpaneler i vyerna', () => {
 describe('BAS-urval på diagrammen där BAS är en dimension', () => {
     const URVAL = { typ: 'kategori', falt: 'bas', namn: 'BAS-intervall', etikett: 'BAS {v}' };
     const MED_URVAL = ['chart-lp-bandmap', 'chart-lp-compliance', 'chart-lp-gender', 'chart-jmf-statlage', 'chart-jamforelse-spann', 'chart-jamforelse-avvikelse',
-        'chart-ref-hantel', 'chart-skevhet-overview', 'chart-skevhet-lador', 'chart-skevhet-andel', 'chart-la-tratt', 'chart-perbas-gap',
+        'chart-ref-hantel', 'chart-skevhet-overview', 'chart-skevhet-lador', 'chart-skevhet-andel', 'chart-la-tratt', 'chart-la-spridning', 'chart-perbas-gap',
         'chart-arsjamforelse-bas', 'chart-likvardighet-krav', 'chart-prio-pareto', 'chart-prio-matrix', 'chart-kon-multiplar', 'chart-kon-scatter',
         'chart-struktur-tradkarta', 'chart-arsjamforelse'];
     // Ingen BAS-dimension, eller ett märke som samlar flera BAS-intervall (paret i Likvärdigt arbete, lägena per kön).
-    const UTAN_URVAL = ['chart-lp-konlagen', 'chart-demo-hist', 'chart-demo-pyramid', 'chart-kon-histogram', 'chart-kon-boxplot', 'lifecycle-chart', 'chart-gap-uppdelning',
-        'chart-reg-trappa', 'chart-reg-kvantil', 'chart-struktur-percentiler', 'chart-struktur-kvartiler'];
+    const UTAN_URVAL = ['chart-lp-konlagen', 'chart-demo-hist', 'chart-kon-histogram', 'chart-kon-boxplot', 'lifecycle-chart', 'chart-gap-uppdelning',
+        'chart-reg-trappa', 'chart-reg-kvantil', 'chart-struktur-percentiler', 'chart-struktur-kvartiler', 'chart-arsjamforelse-skal'];
     // Diagram med filter men utan BAS: åldern, åldersgruppen eller sektorn är dimensionen (Diagramfilter v3).
     const UTAN_BAS = { 'chart-demo-agecurve': ['alder'], 'chart-demo-spread': ['alder'], 'chart-kon-aldergap': ['aldersgrupp', 'nMin'], 'chart-sektorer': ['sektor', 'n'] };
     // Demot med jämförelsestatistik och förra årets bokslut (medianen 500 kr lägre), alla flikar ritade.
@@ -1805,7 +1807,7 @@ describe('BAS-urval på diagrammen där BAS är en dimension', () => {
     // v3: yrkesgrupp (lista) och sektor (lista) efter BAS, och filtren i diagrammen som fick filter i v3.
     const FLER = { 'chart-prio-matrix': ['bas', 'yrke', 'sektor', 'n', 'x'], 'chart-prio-pareto': ['bas', 'yrke', 'sektor', 'n'], 'chart-lp-bandmap': ['bas', 'yrke', 'konsdom', 'n'],
         'chart-jmf-statlage': ['bas', 'yrke', 'sektor', 'matchning', 'konsdom', 'n'], 'chart-jamforelse-spann': ['bas', 'yrke', 'sektor', 'matchning', 'n'],
-        'chart-jamforelse-avvikelse': ['bas', 'yrke', 'sektor', 'matchning', 'n'], 'chart-la-tratt': ['bas', 'yrke', 'sektor', 'n'], 'chart-likvardighet-krav': ['bas', 'sektor', 'n'],
+        'chart-jamforelse-avvikelse': ['bas', 'yrke', 'sektor', 'matchning', 'n'], 'chart-la-tratt': ['bas', 'yrke', 'sektor', 'n'], 'chart-la-spridning': ['bas', 'yrke', 'sektor', 'n'], 'chart-likvardighet-krav': ['bas', 'sektor', 'n'],
         'chart-ref-hantel': ['bas', 'yrke', 'sektor', 'n'], 'chart-kon-multiplar': ['bas', 'yrke', 'alder', 'lon'], 'chart-kon-scatter': ['bas', 'yrke', 'alder', 'lon'],
         'chart-struktur-tradkarta': ['bas', 'sektor', 'n'], 'chart-arsjamforelse': ['bas', 'yrke', 'n'] };
     it.each(MED_URVAL)('%s: urval på BAS-intervall, och varje märke i ett intervall bär sitt BAS', id => {

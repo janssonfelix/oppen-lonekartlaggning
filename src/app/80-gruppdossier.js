@@ -13,6 +13,7 @@
 // (avgränsningen i docs/utveckling/mal.md). Den samlar underlaget för den bedömning som görs någon annanstans.
 // ====================================================================
 import { htmlTillText } from '../lib/htmltext.js';
+import { talformat } from '../lib/figur.js';
 import { periodOrd } from '../lib/kostnad.js';
 import { kvinnorOchMan, personOrd } from '../lib/namn.js';
 import { skrDelText } from '../lib/skrreferens.js';
@@ -25,7 +26,8 @@ import { ikon } from './03-ikoner.js';
 import { _kSanktNot, _parUtelamnadeNot, kInstalld, kTroskel } from './06-k-troskel.js';
 import { _skrDel, skrForklaring, skrKallaKort } from './06-kvinnoandel-referens.js';
 import { T } from './09-termer.js';
-import { gapStatusKI } from './10-diagramtema.js';
+import { rensaFigur, ritaFigur } from './10-diagramritare.js';
+import { gapStatusKI, PALETT } from './10-diagramtema.js';
 import { hamtaData, kopieraTextTillUrklipp, policyFor, policyNivaEtikett, referensKortnamn, state } from './12-tillstand.js';
 import { medExportLage } from './23-exportgrind.js';
 import { likvardighetResultat } from './34-likvardigt-arbete.js';
@@ -101,13 +103,14 @@ export function byggGruppdossier(key, delat = null) {
 export function oppnaGruppdossier(preselectKey) {
     const modal = document.getElementById('dossier-modal');
     if (!modal) return;
-    ritaGruppdossier(preselectKey);
     modal.style.display = 'flex';
+    ritaGruppdossier(preselectKey);
     fangaFokus(modal);
 }
 export function stangGruppdossier() {
     const modal = document.getElementById('dossier-modal');
     if (!modal) return;
+    rensaFigur('chart-gd-fordelning');
     slappFokus(modal);
     modal.style.display = 'none';
 }
@@ -117,6 +120,7 @@ export function ritaGruppdossier(preselectKey) {
     const body = document.getElementById('dossier-body');
     if (!sel || !body) return;
 
+    rensaFigur('chart-gd-fordelning');
     const cands = gruppdossierKandidater();
     if (!cands.length) {
         sel.innerHTML = '';
@@ -136,6 +140,68 @@ export function ritaGruppdossier(preselectKey) {
     if (!d) { body.innerHTML = '<p class="f-dampad">Gruppen kunde inte läsas.</p>'; return; }
     // Kopiera ritar om innehållet när exportläget släpps: fokus står kvar på knappen (behallFokus).
     behallFokus(body, () => { body.innerHTML = _gdRitaInnehall(d); });
+    const chartEl = document.getElementById('chart-gd-fordelning');
+    if (chartEl) ritaFigur(chartEl, _gdFordelningFigur(d));
+}
+
+/**
+ * K-säker fördelningsfigur för gruppdossiern: med båda könen >= k ritas kvantilpunkter per kön mot
+ * referenslinjer (aldrig individer); när bara hela gruppen når k ritas liggande P10–P90-intervall utan könsuppdelning.
+ * @param {any} d
+ */
+export function _gdFordelningFigur(d) {
+    const kr = v => talformat(v, 'kr');
+    const refNamn = referensKortnamn();
+    if (d.loner) {
+        const referens = [];
+        if (d.pol && d.pol.p10 > 0 && d.pol.p90 > 0) {
+            referens.push({ typ: 'zon', y0: d.pol.p10, y1: d.pol.p90, farg: PALETT.semantic.spann, opacitet: 0.25, etikett: `${refNamn} P10–P90` });
+        }
+        if (d.pol && d.pol.med > 0) {
+            referens.push({ y: d.pol.med, farg: PALETT.semantic.policy, streck: 'streckad', tjocklek: 1.5, etikett: `${refNamn} median` });
+        }
+        if (d.bench && d.bench.median > 0) {
+            referens.push({ y: d.bench.median, farg: PALETT.semantic.trend, streck: 'prickad', tjocklek: 1.5, etikett: 'Statistikens median' });
+        }
+        const lada = (serie, farg, loner) => ({
+            marke: 'lada', form: 'kvantiler', serie, farg,
+            data: loner.map(y => ({ x: serie, y })),
+            tips: (pt, s) => (s
+                ? [[serie], ['Median', kr(s.median)], ['Kvartiler', `${talformat(s.q1, 'kr', { enhet: false })}–${kr(s.q3)}`], ['Antal', String(s.n)]]
+                : [[serie], ['Kvantil', kr(pt.y)]])
+        });
+        return {
+            beskrivning: `Lönefördelning per kön (kvantilpunkter) för ${gruppNamn(d)} i BAS ${d.bas}, jämfört med tillgängliga referenser.`,
+            x: { skala: 'band', ordning: ['Kvinnor', 'Män'] },
+            y: { skala: 'linjar', titel: 'Månadslön (kr)', format: 'kr' },
+            hojd: 240,
+            ...(referens.length ? { referens } : {}),
+            lager: [lada('Kvinnor', PALETT.kon.kvinna, d.loner.kv), lada('Män', PALETT.kon.man, d.loner.ma)]
+        };
+    }
+    /** @type {Array<{y:string, lag:number, hog:number, med:number, farg:string}>} */
+    const rader = [{ y: 'Organisationen', lag: d.p10, hog: d.p90, med: d.median, farg: PALETT.semantic.mork }];
+    if (d.pol && d.pol.med > 0) {
+        rader.push({ y: refNamn, lag: d.pol.p10 > 0 ? d.pol.p10 : d.pol.med, hog: d.pol.p90 > 0 ? d.pol.p90 : d.pol.med, med: d.pol.med, farg: PALETT.semantic.policy });
+    }
+    if (d.bench && d.bench.median > 0) {
+        rader.push({ y: 'Statistiken', lag: d.bench.p10 > 0 ? d.bench.p10 : d.bench.median, hog: d.bench.p90 > 0 ? d.bench.p90 : d.bench.median, med: d.bench.median, farg: PALETT.semantic.trend });
+    }
+    return {
+        beskrivning: `Lönespann (P10–P90) och medianlön för ${gruppNamn(d)} i BAS ${d.bas} utan könsuppdelning.`,
+        x: { skala: 'linjar', titel: 'Månadslön (kr)', format: 'kr' },
+        y: { skala: 'band', ordning: rader.map(r => r.y) },
+        hojd: 170,
+        legend: false,
+        lager: [
+            { marke: 'intervall', riktning: 'liggande', serie: 'P10–P90', farg: PALETT.semantic.neutral, opacitet: 0.45, tjocklek: 10,
+              data: rader.filter(r => r.hog > r.lag).map(r => ({ y: r.y, lag: r.lag, hog: r.hog, farg: r.farg })),
+              tips: pt => [[pt.y], ['P10–P90', `${talformat(pt.lag, 'kr', { enhet: false })}–${kr(pt.hog)}`]] },
+            { marke: 'punkt', symbol: 'streck', serie: 'Median', farg: PALETT.semantic.mork, storlek: 6,
+              data: rader.map(r => ({ y: r.y, x: r.med, farg: r.farg })),
+              tips: pt => [[pt.y], ['Median', kr(pt.x)]] }
+        ].filter(l => l.data.length)
+    };
 }
 
 /** Prioriteringens läge med samma namn som i fliken Prioritering («Börja här»), inte statusens kod. */
@@ -238,6 +304,7 @@ function _gdRitaInnehall(d) {
         ${_hpBedomningHtml(_hpBedomningar(delar => _hpPassarGrupp(delar, String(d.aid), String(d.yrke), String(d.bas))), { medGrupp: true })}
         <div class="gd-grid">
             ${card('Nyckeltal', nyckeltal)}
+            ${card('Lönefördelning och referens', '<div id="chart-gd-fordelning"></div>')}
             ${card('Ojusterad löneskillnad', gapInner)}
             ${harAlder() ? card('Skillnad när åldern räknats bort', adjInner) : ''}
             ${card('Mot organisationens lönepolitik', polInner)}

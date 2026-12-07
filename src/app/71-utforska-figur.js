@@ -111,7 +111,7 @@ function _figStaplar(model, liggande) {
     }
     lager = lager.filter(l => l.data.length);
     const kategori = { skala: 'band', ordning: celler.map(c => c.rad), ...(liggande ? { etikettMax: 48 } : {}) };
-    return { beskrivning: _utforskaBeskrivning(model, liggande ? 'Liggande staplar' : 'Staplar'), legend: delaKon || matt === 'gap' ? undefined : false,
+    return { beskrivning: _utforskaBeskrivning(model, liggande ? 'Liggande staplar' : 'Staplar'), ...(liggande ? { paneler: 'auto' } : {}), legend: delaKon || matt === 'gap' ? undefined : false,
         x: liggande ? _utforskaAxel(matt) : kategori, y: liggande ? kategori : _utforskaAxel(matt),
         hojd: liggande ? Math.max(260, 110 + 24 * celler.length) : 420,
         referens: matt === 'gap' ? [{ ...(liggande ? { x: 100 } : { y: 100 }), streck: 'prickad', farg: PALETT.semantic.neutral, tjocklek: 1, etikett: 'Lika lön' }] : [],

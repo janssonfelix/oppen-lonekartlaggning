@@ -325,7 +325,7 @@ konvergerad när könskoefficientens egen ändring är under 1e-5 (`konKonverger
 
 **Intervallen.** `kvantilBootstrap` i `src/lib/osakerhet.js` (i appen adaptern `_regKvantilBootstrap`, anropad av
 `_regKvantilBerakna` i `51-regression-paneler.js`) ger ett percentil-bootstrap-intervall för `konPct` vid
-varje τ och för skillnaden P90 − P10: **B = 200** omsamplingar (`KVANTIL_KI_B`) av raderna med återläggning, seedade ur datat så att intervallet blir detsamma varje gång. Raderna
+varje τ och för skillnaden P90 − P10: **B = 500** omsamplingar (`KVANTIL_KI_B`) av raderna med återläggning, seedade ur datat så att intervallet blir detsamma varje gång. Raderna
 sorteras först på en fast, fullständig nyckel (lön, kön, BAS-intervall, ålder, AID, yrke, ansvarsgrupp), så att
 omsamplingarna beror på raderna och inte på deras ordning i filen (ADR-86); två rader som är lika i nyckeln är
 utbytbara i designen. Varje
@@ -401,7 +401,7 @@ generatorn seedas ur antal och summa per serie (`slumpFor` i `src/lib/rng.js`), 
 stigande sorterade löner (bootstrapen), ur kvinnornas löner stigande följda av männens (omkastningen) och ur raderna
 sorterade på en fast nyckel (kvantilregressionen, avsnitt 6). Samma löner i en annan ordning ger samma gränser. Nedsamplingen
 av punktmoln följer filens ordning: den avgör vilka punkter som ritas, inget tal som redovisas. Styrkan (minsta upptäckbara
-skillnad vid 80 % styrka och α = 0,05, faktorn 2,802) är `styrkeanalys` och `gruppMde` i samma modul. Översikten per
+skillnad vid 80 % styrka och α = 0,05, med t-kvantilerna t_{0,975, df} + t_{0,80, df} som går mot faktorn 2,802 vid stora urval) är `styrkeanalys` och `gruppMde` i samma modul. Översikten per
 huvudområde använder t-kvantilen (avsnitt 3).
 
 **Regressionerna per BAS-intervall** (`gapPerBas`) skattar kön och, när lönefilen har ålder, ålder (centrerad

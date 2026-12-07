@@ -5,6 +5,7 @@
 // bokslut i state.forraArsbokslut, och panelen i Spara och jämför år visar skillnaden mot årets. Allt byggs i
 // exportläget (ADR-51): bokslutet lämnar verktyget i filen.
 import { basHantelRader, bokslutBasRad, bokslutGrupper, byggArsbokslut, hantelRader as _abHantelRader, jamforArsbokslut } from '../lib/arsbokslut.js';
+import { talformat } from '../lib/figur.js';
 import { personOrd } from '../lib/namn.js';
 import { gruppMedBas } from '../lib/rapportunderlag.js';
 import { svKr, svPct, svTal } from '../lib/talformat.js';
@@ -84,11 +85,11 @@ function _abHantelFigur(j, forraAr, nuAr) {
     const farg = { mot: PALETT.semantic.ok, fran: PALETT.semantic.varning, lika: PALETT.semantic.neutral };
     const namnAv = g => (g.bas ? `${g.yrke} (BAS ${g.bas})` : g.yrke);
     const antal = new Map([...j.grupper.kvar, ...j.grupper.nya, ...j.grupper.borta].map(g => [namnAv(g), g.nKv != null && g.nMa != null ? g.nKv + g.nMa : null]));
-    const fig = foreEfterFigur({ rader: rader.map(r => ({ namn: r.namn, yrke: r.namn, ...(r.bas != null ? { bas: r.bas } : {}),
+    const fig = foreEfterFigur({ rader: rader.map(r => ({ namn: r.namn, yrke: r.namn, ...(r.bas != null ? { bas: r.bas, markering: markeringFor(r.bas) } : {}),
             ...(antal.get(r.namn) != null ? { n: antal.get(r.namn) } : {}), fore: +r.fore.toFixed(1), efter: +r.efter.toFixed(1), farg: farg[r.riktning] })),
         kolumner: [String(forraAr), String(nuAr)], titel: 'Kvinnors medianlön i procent av mäns', format: 'pct',
         beskrivning: `Kvinnors medianlön i procent av mäns per ${T.enhet.en} och ${T.niva.en}, ${forraAr} (strecket) och ${nuAr} (punkten), sorterade efter förändringens storlek. Grön när kvoten närmat sig lika lön, orange när den fjärmat sig; linjen vid 100 % är lika lön.` });
-    return { ..._abEtiketterBortFranStrecket(fig), urval: [URVAL.bas, URVAL.yrkesgrupp, URVAL.antal] };
+    return { ..._abEtiketterBortFranStrecket(fig), paneler: 'auto', urval: [URVAL.bas, URVAL.yrkesgrupp, URVAL.antal] };
 }
 
 /** Årets värde skrivs på den sida av punkten där strecket inte är: till höger när värdet stigit, till vänster när det sjunkit. */
@@ -200,8 +201,35 @@ function _abSkalHtml(j, forraAr, nuAr) {
     const saknas = b.saknasIAr.length
         ? `<p class="text-dampad-sm marg-6-0-2">Hade sakliga skäl förra året men inte i år (${b.saknasIAr.length}). Gruppen kan sakna skäl eller inte längre finnas i handlingsplanen:</p><ul class="fs-sm marg-0-0-4">${b.saknasIAr.map(g => `<li>${esc(_abSkalGrupp(g))}</li>`).join('')}</ul>`
         : '';
-    return rubrik + tabell + grupper + saknas
+    const skalKats = (b.kategorier || []).filter(k => (k.forra?.summa > 0) || (k.nu?.summa > 0));
+    const diagram = skalKats.length ? '<div class="chart-container marg-8-0"><div id="chart-arsjamforelse-skal"></div></div>' : '';
+    return rubrik + diagram + tabell + grupper + saknas
         + `<p class="text-dampad-xs marg-4-0-0">Beloppen är summan av skälen i kronor per månad; andelen är av skillnaden i de grupper som hade skäl det året. Kategorierna och beloppen är organisationens bedömning. Verktyget räknar bara om beloppen till andelar av skillnaden. Bara grupper med minst ${j.kGrans} ${personOrd(j.kGrans)}. En grupp där ett kön hade färre personer än minsta gruppstorlek har bara kategorierna i bokslutet och räknas inte med i beloppen.</p>`;
+}
+
+/**
+ * Liggande grupperade staplar för dokumenterade sakliga skäl per kategori, förra året mot i år.
+ * @param {any} j
+ * @param {number} forraAr
+ * @param {number} nuAr
+ */
+export function _abSkalFigur(j, forraAr, nuAr) {
+    const kats = (j?.bedomningar?.kategorier || []).filter(k => (k.forra?.summa > 0) || (k.nu?.summa > 0));
+    if (!kats.length) return null;
+    const kr = v => talformat(v, 'kr');
+    const ordning = kats.map(k => k.namn);
+    const serie = (ar, farg, falt) => ({
+        marke: 'stapel', riktning: 'liggande', serie: String(ar), farg,
+        data: kats.map(k => ({ y: k.namn, x: Math.round(k[falt]?.summa || 0), etikett: k[falt]?.summa ? kr(k[falt].summa) : '' })),
+        tips: d => [[d.y], [String(ar), `${kr(d.x)}/mån`]]
+    });
+    return {
+        beskrivning: `Dokumenterade sakliga skäl per kategori, ${forraAr} jämfört med ${nuAr}, i kronor per månad.`,
+        x: { skala: 'linjar', titel: 'Summa sakliga skäl (kr/månad)', format: 'kr' },
+        y: { skala: 'band', ordning, etikettMax: 32 },
+        hojd: Math.max(180, 90 + ordning.length * 40),
+        lager: [serie(forraAr, PALETT.semantic.neutral, 'forra'), serie(nuAr, PALETT.uppdelning.struktur, 'nu')]
+    };
 }
 
 /**
@@ -263,4 +291,6 @@ export function ritaArsjamforelse() {
     if (el) { const fig = _abHantelFigur(j, forra.ar, nu.ar); if (fig) ritaFigur(el, fig); }
     const elBas = document.getElementById('chart-arsjamforelse-bas');
     if (elBas) { const fig = _abBasHantelFigur(j, forra.ar, nu.ar); if (fig) ritaFigur(elBas, fig); }
+    const elSkal = document.getElementById('chart-arsjamforelse-skal');
+    if (elSkal) { const fig = _abSkalFigur(j, forra.ar, nu.ar); if (fig) ritaFigur(elSkal, fig); }
 }

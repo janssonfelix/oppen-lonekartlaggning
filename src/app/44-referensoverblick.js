@@ -13,6 +13,7 @@ import { kTroskel } from './06-k-troskel.js';
 import { T } from './09-termer.js';
 import { rensaFigur, ritaFigur } from './10-diagramritare.js';
 import { PALETT, URVAL } from './10-diagramtema.js';
+import { markeringFor } from './11-markering.js';
 import { laggTillTabellverktyg, hamtaData, state } from './12-tillstand.js';
 import { _laSlutsats } from './41-lika-arbete.js';
 import { jamforelseUnderlag } from './42-jamforelse.js';
@@ -99,8 +100,8 @@ function _rrHantelFigur(rader, { harStatistik, harStallningstagande }) {
     const lager = serier.flatMap((s, i) => {
         const forskjutning = (i - (serier.length - 1) / 2) * steg;
         // Filtrens fält: BAS, yrket (som i radens namn), sektorn ur AID och antalet (listans kolumn n).
-        const med = rader.map(r => ({ y: r.namn, bas: r.bas, yrke: r.yrke, sektor: r.aid != null ? sektorsnamn(r.aid) : undefined, n: r.n, v: r[s.nyckel] })).filter(d => d.v && d.v.median != null);
-        const falt = d => ({ ...(d.bas != null ? { bas: d.bas } : {}), ...(d.yrke != null ? { yrke: d.yrke } : {}), ...(d.sektor != null ? { sektor: d.sektor } : {}), ...(d.n != null ? { n: d.n } : {}) });
+        const med = rader.map(r => ({ y: r.namn, aid: r.aid, bas: r.bas, yrke: r.yrke, sektor: r.aid != null ? sektorsnamn(r.aid) : undefined, n: r.n, v: r[s.nyckel] })).filter(d => d.v && d.v.median != null);
+        const falt = d => ({ ...(d.bas != null ? { bas: d.bas, markering: markeringFor(d.bas, d.aid) } : {}), ...(d.yrke != null ? { yrke: d.yrke } : {}), ...(d.sektor != null ? { sektor: d.sektor } : {}), ...(d.n != null ? { n: d.n } : {}) });
         return [
             { marke: 'intervall', riktning: 'liggande', serie: s.namn, farg: s.farg, tjocklek: 8, opacitet: 0.45,
               data: med.filter(d => d.v.p10 != null && d.v.p90 != null).map(d => ({ y: d.y, lag: d.v.p10, hog: d.v.p90, forskjutning, ...falt(d) })),
@@ -110,7 +111,7 @@ function _rrHantelFigur(rader, { harStatistik, harStallningstagande }) {
         ];
     });
     return { beskrivning: `Månadslönen per ${T.enhet.en}, med ${serier.map(s => s.namn.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' och $1')} bredvid varandra i raden${harStallningstagande ? '; ställningstagandet är referenspunkten' : ''}. Bandet är P10–P90 och strecket medianen. Samma värden står i tabellen ovanför.`,
-        urval: [URVAL.bas, URVAL.yrkesgrupp, URVAL.sektor, URVAL.antal], x: { skala: 'linjar', format: 'kr', titel: 'Månadslön (kr)' }, y: { skala: 'band', ordning: rader.map(r => r.namn), etikettMax: 40 },
+        paneler: 'auto', urval: [URVAL.bas, URVAL.yrkesgrupp, URVAL.sektor, URVAL.antal], x: { skala: 'linjar', format: 'kr', titel: 'Månadslön (kr)' }, y: { skala: 'band', ordning: rader.map(r => r.namn), etikettMax: 40 },
         hojd: 80 + serier.length * 18 * rader.length,
         lager };
 }

@@ -23,6 +23,8 @@ export function oppnaVadLagras() {
     const n = state.data.length;
     const policyN = state.policy.length;
     const statN = state.statistik.length;
+    const malbildAN = state.malbildJmf?.a?.length || 0;
+    const malbildBN = state.malbildJmf?.b?.length || 0;
     // Grov uppskattning av minnesfootprint (JSON-serialisering ger en överskattning av V8-storage)
     const approxBytes = n > 0 ? JSON.stringify(state.data).length : 0;
     const approxKB = Math.round(approxBytes / 1024);
@@ -58,6 +60,7 @@ export function oppnaVadLagras() {
                 <li>Lönefilen: <strong>${n.toLocaleString('sv-SE')}</strong> rader (~${approxKB} KB i minnet)</li>
                 <li>Referens: ${esc(referensNamn())}${esc(referensKalla())}: <strong>${policyN}</strong> rader</li>
                 <li>Jämförelsestatistik: <strong>${statN}</strong> rader</li>
+                ${(malbildAN || malbildBN) ? `<li>Målbildsjämförelse: <strong>${malbildAN}</strong> rader (A), <strong>${malbildBN}</strong> rader (B)</li>` : ''}
                 ${_fkVantar ? '<li>En lönefil väntar på Läs in i förhandskontrollen: den hålls i minnet men är inte inläst, och Rensa all data eller rensningen vid inaktivitet släpper den.</li>' : ''}
                 <li>Lagring på disk: <strong>0 byte</strong> (inget skrivs till localStorage, IndexedDB eller cookies)</li>
                 <li>Nätverkstrafik: <strong>0 byte</strong> (CSP <code>connect-src 'none'</code> blockerar all utgående trafik)</li>

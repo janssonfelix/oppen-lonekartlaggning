@@ -18,6 +18,7 @@ import { kvDefinitionNamn } from '../lib/aidbas.js';
 import { talformat } from '../lib/figur.js';
 import { ALDERS_GOLV_STANDARD as ALDERS_GOLV, ALDERS_SPRIDNING_MIN as ALDERS_SPRIDNING, KVINNO_TROSKEL_STANDARD, likvardighetsparUr } from '../lib/likvardighet.js';
 import { skrDelText, skrKvinnoandel } from '../lib/skrreferens.js';
+import { linjarRegression, median } from '../lib/stat.js';
 import { svKr, svPct, svTal } from '../lib/talformat.js';
 import { adjektiv, artikel, stor, termFras } from '../lib/termer.js';
 import { justeradSaknas, kandidatparRader, kompletteraDiagnostik, kvDomUnderK, likvardighetFelresultat, lvPoang, parSakerhet, vymodellKravMotLon, vymodellLikvardigtArbete } from '../lib/vymodell-likvardigt-arbete.js';
@@ -40,6 +41,7 @@ import { medExportLage } from './23-exportgrind.js';
 import { _bevisForLikvardighetspar, _oppnaBevisruta } from './27-berakningsbevis.js';
 import { _laSlutsats } from './41-lika-arbete.js';
 import { aidbasDefinition, aidbasDefinitionText, aidbasGrans, jamforelseGransText, konsklassOrd, kvDomGransText, lvJamforelse, ritaAidBasLikvardigt } from './45-aid-bas-tabeller.js';
+import { oppnaGruppdossier } from './80-gruppdossier.js';
 import { kTroskelLank } from './86-installningar.js';
 // SKR:s kvinnoandel för AID-etiketten (efter organisationstypen) — referens bredvid organisationens egen.
 function _lvSkrPct(aid) {
@@ -686,7 +688,7 @@ function _lvRitaTopp(result, vm) {
 const _LV_KRAV_SERIER = [
     { dominans: 'kvinnodominerad', serie: 'Kvinnodominerad', farg: () => PALETT.kon.kvinna, symbol: 'cirkel' },
     { dominans: 'mansdominerad', serie: 'Mansdominerad', farg: () => PALETT.kon.man, symbol: 'triangelHoger' },
-    { dominans: 'blandad', serie: 'Blandad', farg: () => PALETT.semantic.neutral, symbol: 'cirkel' }
+    { dominans: 'blandad', serie: 'Blandad', farg: () => PALETT.semantic.neutral, symbol: 'kvadrat' }
 ];
 /** @param {any} vm vymodellKravMotLon */
 function _lvKravFigur({ medPoang, basOrdning, linje: hornen, punkter }) {
@@ -696,14 +698,27 @@ function _lvKravFigur({ medPoang, basOrdning, linje: hornen, punkter }) {
     const storlek = n => Math.max(4, Math.min(12, 2 + Math.sqrt(n)));
     /** @type {any[]} */
     const lager = _LV_KRAV_SERIER.map(s => ({ marke: 'punkt', serie: s.serie, farg: s.farg(), symbol: s.symbol, opacitet: 0.8, etikettLage: 'undvik',
-        data: punkter.filter(g => g.dominans === s.dominans).map(g => ({ x: x(g), y: Math.round(g.median), ...(g.forskjutning ? { forskjutning: g.forskjutning } : {}), storlek: storlek(g.n), namn: g.namn, bas: g.bas, sektor: sektorsnamn(g.aid), n: g.n, andelKv: g.andelKv,
+        data: punkter.filter(g => g.dominans === s.dominans).map(g => ({ x: x(g), y: Math.round(g.median), ...(g.forskjutning ? { forskjutning: g.forskjutning } : {}), storlek: storlek(g.n), aid: g.aid, namn: g.namn, bas: g.bas, sektor: sektorsnamn(g.aid), n: g.n, andelKv: g.andelKv,
             avstand: g.avstand, uppskattad: !!g.uppskattad, krav: g.krav, markering: markeringFor(g.bas, g.aid),
             ...(g.etikett ? { etikett: g.namn } : {}) })),
         tips: d => [[`${d.namn} · BAS ${d.bas}`], ['Medianlön', kr(d.y)], [d.avstand < 0 ? 'Under nivån' : 'Över nivån', kr(Math.abs(d.avstand))],
                     ['Andel kvinnor', talformat(d.andelKv, 'pct')], ['Antal', String(d.n)],
                     ...(medPoang ? [[d.uppskattad ? `Poäng (efter ${T.niva.bf})` : 'Arbetsvärderingspoäng', talformat(d.krav, 'antal')]] : [])]
     })).filter(l => l.data.length);
-    if (linje.length >= 2) lager.unshift({ marke: 'linje', serie: medPoang ? 'Nivå efter kraven (trend)' : `Nivå per ${T.niva.en}`, farg: PALETT.semantic.mork, streck: 'streckad', tjocklek: 1.5, data: linje });
+    const beraknaLinje = pts => {
+        if (medPoang) {
+            const reg = linjarRegression(pts.map(p => [p.x, p.y]));
+            if (!reg) return [];
+            const xs = pts.map(p => p.x), a = Math.min(...xs), b = Math.max(...xs);
+            return a < b ? [{ x: a, y: reg.m * a + reg.b }, { x: b, y: reg.m * b + reg.b }] : [];
+        }
+        const perBas = new Map();
+        for (const p of pts) { if (!perBas.has(p.bas)) perBas.set(p.bas, []); perBas.get(p.bas).push(p.y); }
+        const rader = basOrdning.filter(b => perBas.has(b)).map(bas => ({ x: 'BAS ' + bas, y: median(perBas.get(bas)), bas }));
+        return rader.length >= 2 ? rader : [];
+    };
+    if (linje.length >= 2 && lager.length) lager.unshift({ marke: 'linje', serie: medPoang ? 'Nivå efter kraven (trend)' : `Nivå per ${T.niva.en}`, farg: PALETT.semantic.mork, streck: 'streckad', tjocklek: 1.5, data: linje,
+        harleddAv: { lager: lager.map(l => l.serie), minN: 3, namn: medPoang ? 'trendlinjen' : 'nivålinjen', berakna: beraknaLinje } });
     return { beskrivning: `En punkt per ${T.enhet.en}: arbetets krav (${medPoang ? 'arbetsvärderingspoäng' : T.niva.en}) mot gruppens medianlön, med form och färg efter könsdominans (kvinnodominerad vid ${kvDomGransText().replaceAll('%', 'procent')}). Den streckade linjen är nivån kraven brukar ge i organisationen.`,
         urval: [URVAL.bas, URVAL.sektor, URVAL.antal], x: medPoang ? { skala: 'linjar', titel: 'Arbetsvärderingspoäng' } : { skala: 'band', titel: `${stor(T.niva.en)} (stigande krav)`, ordning: basOrdning.map(b => 'BAS ' + b) },
         y: { skala: 'linjar', titel: 'Gruppens medianlön', format: 'kr' }, hojd: 420, lager };
@@ -721,7 +736,10 @@ function ritaKravMotLon() {
         return;
     }
     const under = vm.antalUnder;
-    ritaFigur(el, _lvKravFigur(vm), { exportAnteckning: `${under} ${under === 1 ? 'kvinnodominerad grupp ligger' : 'kvinnodominerade grupper ligger'} under nivån` });
+    ritaFigur(el, _lvKravFigur(vm), {
+        exportAnteckning: `${under} ${under === 1 ? 'kvinnodominerad grupp ligger' : 'kvinnodominerade grupper ligger'} under nivån`,
+        vidKlick: d => { if (d?.aid != null && d?.bas != null) oppnaGruppdossier(`${d.aid}|${d.bas}`); }
+    });
     const uppskattade = vm.uppskattade;
     if (not) not.textContent = `${k > 1 ? `Bara ${T.enhet.fl} med minst ${k} personer. ` : ''}Punktens storlek följer antalet personer.`
         + (uppskattade ? ` ${uppskattade} ${uppskattade === 1 ? 'grupp saknar' : 'grupper saknar'} poäng i arbetsvärderingen och är placerade efter medianpoängen för de värderade grupperna i samma ${T.niva.en}.` : '')
@@ -744,7 +762,7 @@ function _lvParFigur(pairs, max = 14) {
     // Raderna (de allvarligaste paren, ett per namn och BAS-intervall) väljs i vymodellen (kandidatparRader).
     const rader = kandidatparRader(pairs, p => `${_rfKorta(String(p.kvLabel), 22)} mot ${_rfKorta(String(p.maLabel), 22)}`, max);
     const kr = v => talformat(v, 'kr');
-    const parFalt = p => ({ ...(p.kvBas != null && p.kvBas !== '' ? { bas: String(p.kvBas) } : {}), ...(isFinite(p.gapPct) ? { gap: +p.gapPct.toFixed(1) } : {}), ...(p.kvN > 0 ? { n: p.kvN } : {}) });
+    const parFalt = p => ({ ...(p.kvBas != null && p.kvBas !== '' ? { bas: String(p.kvBas), markering: markeringFor(p.kvBas, p.kvAid) } : {}), ...(isFinite(p.gapPct) ? { gap: +p.gapPct.toFixed(1) } : {}), ...(p.kvN > 0 ? { n: p.kvN } : {}) });
     const tips = ({ p }) => [[`${p.kvLabel} (BAS ${p.kvBas})`], ['Median', kr(p.kvMedian)], [`${p.maLabel} (BAS ${p.maBas})`], ['Median', kr(p.maMedian)], ['Skillnad', `${svPct(p.gapPct, 1)} (${kr(p.gapKr)})`]];
     const punkt = (serie, farg, falt, extra = {}) => ({ marke: 'punkt', serie, farg, storlek: 6, ...extra,
         data: rader.map(r => ({ y: r.y, x: Math.round(r.p[falt]), p: r.p, ...parFalt(r.p), ...(extra.etikettLage ? { etikett: svPct(r.p.gapPct, 1) } : {}) })), tips: d => tips(d) });

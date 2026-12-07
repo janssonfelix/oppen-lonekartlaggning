@@ -73,21 +73,28 @@ export function kvantil(varden, q) {
 export function linjarRegression(data) {
     const n = data.length;
     if (n < 2) return null;
-    let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+    let sumX = 0, sumY = 0;
     for (let i = 0; i < n; i++) {
-        sumX += data[i][0]; sumY += data[i][1];
-        sumXY += data[i][0] * data[i][1]; sumXX += data[i][0] * data[i][0];
+        sumX += data[i][0];
+        sumY += data[i][1];
     }
-    const namnare = n * sumXX - sumX * sumX;
-    if (!(namnare > 1e-12 * n * sumXX)) return null;   // avrundningsfel: lika x med decimaler ger inte exakt 0
-    const m = (n * sumXY - sumX * sumY) / namnare;
-    const b = (sumY - m * sumX) / n;
-    const meanY = sumY / n;
-    let ssTot = 0, ssRes = 0;
+    const meanX = sumX / n, meanY = sumY / n;
+    let sxx = 0, sxy = 0, syy = 0;
     for (let i = 0; i < n; i++) {
-        ssTot += (data[i][1] - meanY) ** 2;
+        const dx = data[i][0] - meanX;
+        const dy = data[i][1] - meanY;
+        sxx += dx * dx;
+        sxy += dx * dy;
+        syy += dy * dy;
+    }
+    if (!(sxx > 1e-12 * (sxx + n * meanX * meanX))) return null;   // avrundningsfel: lika x med decimaler ger inte exakt 0
+    const m = sxy / sxx;
+    const b = meanY - m * meanX;
+    let ssRes = 0;
+    for (let i = 0; i < n; i++) {
         ssRes += (data[i][1] - (m * data[i][0] + b)) ** 2;
     }
+    const ssTot = syy;
     return { m, b, r2: ssTot > 0 ? 1 - ssRes / ssTot : 0 };
 }
 

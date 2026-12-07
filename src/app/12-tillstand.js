@@ -58,6 +58,8 @@ export function nyttTillstand() {
         // Referensen (ADR-28): ingen inbyggd — ställningstagandet läses in som fil eller ur ett
         // organisationspaket. policyKalla: null | 'fil' | 'paket' | 'demo'.
         policy: [], policyNamn: null, policyKortnamn: null, policyKalla: null,
+        // Jämförelse av två lönepolitiska målbilder (A och B), fungerar både med och utan lönefil.
+        malbildJmf: { a: [], aNamn: '', aFilnamn: null, b: [], bNamn: '', bFilnamn: null },
         statistik: [], statistikNamn: null, statistikKalla: null,   // statistikKalla: null | 'fil' | 'paket' | 'demo'
         paket: null,     // inläst organisationspaket: { organisation, utgivare, skapat, avserAr, kalla: 'fil'|'inbakat', delar } (ADR-28); delar = paketets validerade delar
         paketInbakat: null,   // paketet som ligger inbakat i den här filen (organisationsfil); läses vid start och efter Rensa all data

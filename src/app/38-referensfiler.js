@@ -65,19 +65,26 @@ export function ritaReferensKort() {
 const policyFilval = /** @type {HTMLElement} */ (document.getElementById("file-input-policy"));
 const policyStatus = /** @type {HTMLElement} */ (document.getElementById("policy-status"));
 
-// Fliken Löneläget syns när underlaget och minst en referens är inlästa. Utan underlag är den låst som de andra
-// flikarna; med underlag men utan referens är den dold (ADR-55).
+// Fliken Löneläget syns när underlaget och minst en referens är inlästa, eller när minst en målbild lästs in för
+// jämförelse. Utan underlag och utan målbildsjämförelse är den låst som de andra flikarna; med underlag men utan
+// referens eller målbildsjämförelse är den dold (ADR-55).
 export function _visaJamforelseFlik(synlig) {
     const tb = document.getElementById('tab-benchmark');
     if (!tb) return;
+    const harMalbildJmf = (state.malbildJmf?.a?.length > 0) || (state.malbildJmf?.b?.length > 0);
     tb.hidden = !synlig && state.data.length > 0;
     /** @type {HTMLInputElement} */ (tb).disabled = !synlig;
+    if (synlig) tb.removeAttribute('aria-disabled');
+    else if (!state.data.length && !harMalbildJmf) tb.setAttribute('aria-disabled', 'true');
     const tip = tb.getAttribute('data-tip');
     if (synlig && tip) tb.setAttribute('title', tip);
     if (!synlig && tb.classList.contains('active')) /** @type {HTMLElement} */ (document.querySelector('.nav-item[data-tab="dashboard"]'))?.click();
 }
 
-export function synkaJamforelseFlik() { _visaJamforelseFlik(state.data.length > 0 && (state.policy.length > 0 || state.statistik.length > 0)); }
+export function synkaJamforelseFlik() {
+    const harMalbildJmf = (state.malbildJmf?.a?.length > 0) || (state.malbildJmf?.b?.length > 0);
+    _visaJamforelseFlik(harMalbildJmf || (state.data.length > 0 && (state.policy.length > 0 || state.statistik.length > 0)));
+}
 
 // ---- File Upload: External Statistics (Excel) ----
 const statFilval = /** @type {HTMLElement} */ (document.getElementById("file-input-stat"));

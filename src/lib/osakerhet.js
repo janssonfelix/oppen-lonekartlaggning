@@ -61,7 +61,7 @@ export const EXTREMVARDE_Z = 3;
 /** Rättningen av trattens normalformel för små grupper: 1 + 0,6 / (det mindre könets antal). */
 export const SMA_GRUPPER_RATTNING = 0.6;
 /** Kvantilregressionens bootstrap: antalet omsamplingar och största antal personer som intervallet räknas för. */
-export const KVANTIL_KI_B = 200, KVANTIL_KI_MAX_N = 2000;
+export const KVANTIL_KI_B = 500, KVANTIL_KI_MAX_N = 2000;
 
 /** Konstanterna ovan i ett objekt, för appen. */
 export function osakerhetKonstanter() {
@@ -195,6 +195,7 @@ export function regressionslinjensBand(data, minX, maxX, steg = BAND_STEG) {
         const yhat = reg.m * data[i][0] + reg.b;
         rss += (data[i][1] - yhat) ** 2;
     }
+    if (!(steg >= 2)) return null;
     if (ssX <= 0) return null;
     const sigma2 = rss / (n - 2);   // n ≥ BAND_MIN_N = 3
     const t = tKvantil(0.975, n - 2);
@@ -212,14 +213,18 @@ export function regressionslinjensBand(data, minX, maxX, steg = BAND_STEG) {
 
 /**
  * Minsta upptäckbara skillnad i procent vid 80 % styrka och α = 0,05:
- * MDE_log ≈ 2,802 · σ_log · √(1/n_kv + 1/n_ma), i procent (e^MDE_log − 1) · 100.
+ * MDE_log = (t_{0,975, df} + t_{0,80, df}) · σ_log · √(1/n_kv + 1/n_ma) med df = n_kv + n_ma − 2
+ * (konvergerar mot 2,802 vid stora n), i procent (e^MDE_log − 1) · 100.
  * @param {number} sigma  σ för log(lön)
  * @param {number} nKv
  * @param {number} nMa
  * @returns {number}
  */
 export function mdeProcent(sigma, nKv, nMa) {
-    const mdeLog = Z_STYRKA * sigma * Math.sqrt(1 / nKv + 1 / nMa);
+    const df = nKv + nMa - 2;
+    const tFaktor = df >= 1 ? (tKvantil(0.975, df) + tKvantil(0.80, df)) : NaN;
+    const faktor = isFinite(tFaktor) ? tFaktor : Z_STYRKA;
+    const mdeLog = faktor * sigma * Math.sqrt(1 / nKv + 1 / nMa);
     return (Math.exp(mdeLog) - 1) * 100;
 }
 
@@ -357,7 +362,7 @@ export function extremvarden(rader, golv, troskel = EXTREMVARDE_Z) {
                     radnr: r.radnr ?? null,
                     bas: r.bas,
                     yrke: r.yrke,
-                    kon: arKvinna(r) ? 'Kvinna' : 'Man',
+                    kon: arKvinna(r) ? 'Kvinna' : arMan(r) ? 'Man' : 'Okänt',
                     alder: r.alder,
                     lon: r.lon,
                     groupMedian,

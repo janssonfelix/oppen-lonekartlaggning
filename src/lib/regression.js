@@ -181,7 +181,8 @@ export function gapPerBas(rader, basLista, { golv }) {
             return;
         }
         const aMean = harAlder ? sub.reduce((s,d)=>s+d.alder,0)/sub.length : 0;
-        const X = sub.map(d => [1, arKvinna(d)?1:0, ...(harAlder ? [d.alder - aMean] : [])]);
+        const medAlder = harAlder && sub.some(d => d.alder !== aMean);
+        const X = sub.map(d => [1, arKvinna(d)?1:0, ...(medAlder ? [d.alder - aMean] : [])]);
         const y = sub.map(d => Math.log(d.lon));
         const fit = anpassaOLS(X, y);
         if (!fit) { out.push({ bas: b, n: sub.length, kvN: kv.length, maN: ma.length, status: 'singular' }); return; }
@@ -249,7 +250,7 @@ export function stegvisGap(rader0, alderMedel, basLista, { golv, modell = FORKLA
 export function justeradSkillnad(rader0, { medAlder = harAlderIRader(rader0) } = {}) {
     const giltiga = (rader0 || []).filter(d => _modellRad(d, medAlder));
     if (!giltiga.length) return null;
-    const basList = [...new Set(giltiga.map(d => d.bas))].sort();
+    const basList = [...new Set(giltiga.map(d => d.bas))].sort((a, b) => String(a).localeCompare(String(b), 'sv'));
     const ageMean = medAlder ? giltiga.reduce((s, d) => s + d.alder, 0) / giltiga.length : 0;
     const { y, bygg } = _sekvensRigg(giltiga, ageMean, basList, { medAlder });
     // Kolumnordningen som i huvudregressionen: [1, kön, (ålder), (BAS-indikatorer)].
@@ -542,7 +543,7 @@ export function blinderOaxaca(rader, { golv, modell = FORKLARINGSMODELL_STANDARD
     const gruppNamn = m.yrkesgrupp ? 'yrke' : 'bas';
     let gruppRef = null, indikatorer = [];
     if (m.bas) {
-        const alla = [...new Set(raw.map(gruppAv))].sort();
+        const alla = [...new Set(raw.map(gruppAv))].sort((a, b) => String(a).localeCompare(String(b), 'sv'));
         const harKv = new Set(kv.map(gruppAv)), harMa = new Set(ma.map(gruppAv));
         gruppRef = alla.find(g => harKv.has(g) && harMa.has(g));
         if (gruppRef == null) return null;
@@ -642,7 +643,7 @@ export function kvantilDesign(allaRader, modell = FORKLARINGSMODELL_STANDARD, { 
     const harAlder = harAlderIRader(allaRader);
     const m = normaliseraForklaringsmodell(modell, { harAlder }).modell;
     const rader = allaRader.filter(d => _modellRad(d, harAlder));
-    const bl = m.bas ? (basList || [...new Set(rader.map(d => d.bas))].sort()) : [];
+    const bl = m.bas ? (basList || [...new Set(rader.map(d => d.bas))].sort((a, b) => String(a).localeCompare(String(b), 'sv'))) : [];
     const am = m.alder ? (ageMean != null ? ageMean : rader.reduce((s, d) => s + d.alder, 0) / (rader.length || 1)) : NaN;
     const vars = ['alder', 'bas'].filter(v => m[v]);
     const X = rader.length ? _sekvensRigg(rader, am, bl, { medAlder: m.alder }).bygg(vars) : [];
@@ -725,7 +726,7 @@ export function huvudregression(rader, { modell: modellIn = null, medAlder = har
     if (kvN < HUVUDREGRESSION_MIN_PER_KON || maN < HUVUDREGRESSION_MIN_PER_KON)
         return { error: `Otillräcklig könsbalans i urvalet: ${kvinnorOchMan(kvN, maN)}. Minst ${HUVUDREGRESSION_MIN_PER_KON} av varje kön krävs.`, errorCode: 'imbalance' };
 
-    const basList = [...new Set(raw.map(d => d.bas))].sort();
+    const basList = [...new Set(raw.map(d => d.bas))].sort((a, b) => String(a).localeCompare(String(b), 'sv'));
     // Indikatorvariabler: en kolumn per BAS-intervall utom det första, som är referens.
     const basRef0 = basList[0];
     const basInd = basIndikatorer(basList);

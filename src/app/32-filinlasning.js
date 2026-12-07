@@ -290,9 +290,9 @@ function _xlsxTillObjekt(buf, synonymGroups, minHits = 2, profiler = []) {
  *                rows:Array<Object<string,string>>}
  *             | {ok:false, error:string}) => void} utfall
  * @param {'stallningstagande'|'jamforelsestatistik'} typ - filtypen, som bestämmer storleksgränsen (FIL_MAX)
+ * @param {string} [lasNyckel=typ] - nyckel för att separera samtidiga asynkrona läsningar
  */
-export function lasTabellfil(file, synonymGroups, utfall, typ) {
-    const nr = _nyLasning(typ);
+export function lasTabellfil(file, synonymGroups, utfall, typ, lasNyckel = typ) {
     // En fil som blivit läst kan ändra det som visas, hur det än gick: ingen ritad flik visas igen som den är (ADR-81).
     // Ett fel i återanropet rapporteras; återanropet körs en gång per fil.
     /** @type {typeof utfall} */
@@ -301,14 +301,15 @@ export function lasTabellfil(file, synonymGroups, utfall, typ) {
         catch (err) { doljLaddning(); rapporteraFel(`inläsningen av ${typ === 'stallningstagande' ? 'ställningstagandet' : 'jämförelsestatistiken'}`, err); }
         finally { visningNy(); }
     };
-    // Storleken prövas innan filen läses eller tolkas.
+    // Storleken prövas innan filen läses, så en för stor fil inte avbryter en pågående giltig läsning.
     const storlekFel = filStorlekFel(file.size, typ);
     if (storlekFel) { callback({ ok: false, error: storlekFel }); return; }
+    const nr = _nyLasning(lasNyckel);
     const reader = new FileReader();
     // En fil som valdes efter den här gäller: den här läsningens resultat släpps.
-    reader.onerror = () => { if (_senasteLasning(typ, nr)) callback({ ok: false, error: 'Kunde inte läsa filen.' }); };
+    reader.onerror = () => { if (_senasteLasning(lasNyckel, nr)) callback({ ok: false, error: 'Kunde inte läsa filen.' }); };
     reader.onload = () => {
-        if (!_senasteLasning(typ, nr)) return;
+        if (!_senasteLasning(lasNyckel, nr)) return;
         /** @type {Parameters<typeof utfall>[0]} */
         let res;
         try {
@@ -761,6 +762,10 @@ export function uppstartFilinlasning() {
     kopplaSlappyta("drop-area-start", "file-input-data");
     kopplaSlappyta("drop-area-policy", "file-input-policy");
     kopplaSlappyta("drop-area-stat", "file-input-stat");
+    kopplaSlappyta("drop-area-malbild-a", "file-input-malbild-a");
+    kopplaSlappyta("drop-area-malbild-b", "file-input-malbild-b");
+    kopplaSlappyta("drop-area-malbild-a-filer", "file-input-malbild-a-filer");
+    kopplaSlappyta("drop-area-malbild-b-filer", "file-input-malbild-b-filer");
     document.getElementById('btn-download-csv-template')?.addEventListener('click', () => {
         // Poang är valfri: arbetsvärderingspoäng per befattning (krav-proxy i likvärdighetsanalysen).
         // Lämnas tom om ingen arbetsvärdering gjorts — BAS-rank används då.

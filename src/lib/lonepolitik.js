@@ -235,7 +235,7 @@ export function lonepolitikModell(rader, { policyFor, nivaEtikett, k, harPolicy 
     for (const g of groups.values()) {
         const pol = policyFor(g.aid, g.bas);
         // Täckt är en grupp vars referens har ett spann att pröva mot (P10 och P90 över 0).
-        coverageInput.push({ n: g.rows.length, hasPolicy: !!pol && pol.p10 > 0 && pol.p90 > 0 });
+        coverageInput.push({ n: g.rows.length, hasPolicy: !!pol && pol.p10 > 0 && pol.p90 > pol.p10 });
         if (!basMap.has(g.bas)) basMap.set(g.bas, { bas: g.bas, rows: [], groups: [] });
         const b = basMap.get(g.bas);
         b.rows.push(...g.rows);

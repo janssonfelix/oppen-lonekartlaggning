@@ -476,6 +476,48 @@
 
                     </div>
                     </div>
+                    <!-- Jämför två lönepolitiska målbilder (76-malbild-jamforelse.js) -->
+                    <details class="avsnitt" id="avsnitt-fi-malbild-jmf">
+                    <summary><span class="avsnitt-titel"><h2>Jämför två lönepolitiska målbilder</h2><span class="avsnitt-under">Ladda upp två målbildsfiler (t.ex. från olika år) och jämför direkt — utan krav på lönefil</span></span></summary>
+                    <section class="avsnitt-sektion" aria-label="Jämför två lönepolitiska målbilder">
+                        <p id="malbild-filer-sammanfattning" class="text-dampad-sm marg-0-0-12">Läs in två målbildsfiler (.csv eller .xlsx) för att jämföra dem i Löneläget.</p>
+                        <div class="upload-grid">
+                            <div class="upload-cell optional" id="upload-cell-malbild-a-filer">
+                                <div class="upload-cell-header">
+                                    <h3>Målbild A (utgångsläge)</h3>
+                                    <span class="upload-badge optional">Valfritt</span>
+                                </div>
+                                <div class="file-drop-area" id="drop-area-malbild-a-filer">
+                                    <input type="file" id="file-input-malbild-a-filer" accept=".csv,.xlsx" aria-label="Läs in Målbild A">
+                                    <p>Klicka eller dra <code>.csv</code>/<code>.xlsx</code> hit</p>
+                                </div>
+                                <div id="malbild-a-filer-status" role="status" aria-live="polite" class="status-msg"></div>
+                                <div class="upload-inlast" hidden>
+                                    <p class="upload-filnamn"></p>
+                                    <div class="upload-knappar"><button type="button" class="btn btn-secondary btn-sm" data-byt-fil="file-input-malbild-a-filer">Byt fil</button></div>
+                                </div>
+                            </div>
+                            <div class="upload-cell optional" id="upload-cell-malbild-b-filer">
+                                <div class="upload-cell-header">
+                                    <h3>Målbild B (ny målbild)</h3>
+                                    <span class="upload-badge optional">Valfritt</span>
+                                </div>
+                                <div class="file-drop-area" id="drop-area-malbild-b-filer">
+                                    <input type="file" id="file-input-malbild-b-filer" accept=".csv,.xlsx" aria-label="Läs in Målbild B">
+                                    <p>Klicka eller dra <code>.csv</code>/<code>.xlsx</code> hit</p>
+                                </div>
+                                <div id="malbild-b-filer-status" role="status" aria-live="polite" class="status-msg"></div>
+                                <div class="upload-inlast" hidden>
+                                    <p class="upload-filnamn"></p>
+                                    <div class="upload-knappar"><button type="button" class="btn btn-secondary btn-sm" data-byt-fil="file-input-malbild-b-filer">Byt fil</button></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="rad-bryt-mitt gap-12 marg-t-12">
+                            <button type="button" id="btn-malbild-filer-oppna" class="btn btn-primary btn-sm" data-go-to-tab="benchmark" data-go-to-avsnitt="avsnitt-jmf-malbilder" disabled>Öppna jämförelsen i Löneläget</button>
+                        </div>
+                    </section>
+                    </details>
                     <!-- Förhandskontroll av lönefilen (17-forhandskontroll.js): dold tills en lönefil är inläst. -->
                     <details class="avsnitt" id="avsnitt-fi-forhandskontroll" hidden>
                     <summary><span class="avsnitt-titel"><h2>Förhandskontroll av lönefilen</h2><span class="avsnitt-under">Hur verktyget tolkade filen, rad för rad och i sammandrag</span></span><span class="avsnitt-nyckel" id="nyckel-fi-forhandskontroll"></span></summary>
@@ -648,7 +690,14 @@
                             <div id="la-oversikt-not"></div>
                         </div>
                         <div class="diagramkort">
-                            <h3 class="diagramkort-rubrik" data-term-template="Lönespridning per {niva.en} och kön">Lönespridning per BAS-intervall och kön</h3>
+                            <div class="rad-bryt-mitt gap-12 mellan marg-b-6">
+                                <h3 class="diagramkort-rubrik m-0" data-term-template="Lönespridning per {niva.en} och kön">Lönespridning per BAS-intervall och kön</h3>
+                                <span><label for="skevhet-lador-vy" class="fs-sm marg-h-6">Visa som</label>
+                                <select id="skevhet-lador-vy" class="form-select pad-4-8 bredd-auto">
+                                    <option value="lada">Lådagram</option>
+                                    <option value="kvantiler">Kvantilpunkter</option>
+                                </select></span>
+                            </div>
                             <p class="diagramkort-forklaring">Lådan är mittersta hälften av lönerna, strecket i lådan medianen. Överlappar kvinnors och mäns lådor ligger könen på samma nivå i intervallet; ligger de isär gäller skillnaden de flesta, inte bara medianen.</p>
                             <div id="chart-skevhet-lador"></div>
                             <p id="skevhet-lador-not" class="k-mask-note" hidden></p>
@@ -975,18 +1024,14 @@
                                 <h3 class="m-0">Åldersfördelning per 5-årsintervall</h3>
                                 <p class="text-dampad-xs marg-4-0-0" data-term-template="Staplar = urvalet (hela organisationen eller {niva.en:vald}), uppdelat per kön. Prickad referenslinje = Sveriges sysselsatta befolkning enligt SCB:s arbetskraftsundersökningar (AKU), årsmedeltal 2023, avrundade. Avviker staplarna från linjen har gruppen en annan åldersstruktur än arbetsmarknaden i stort.">Staplar = urvalet (hela organisationen eller valt BAS-intervall), uppdelat per kön. Prickad referenslinje = Sveriges sysselsatta befolkning enligt SCB:s arbetskraftsundersökningar (AKU), årsmedeltal 2023, avrundade. Avviker staplarna från linjen har gruppen en annan åldersstruktur än arbetsmarknaden i stort.</p>
                             </div>
+                            <span><label for="demo-fordelning-vy" class="fs-sm marg-h-6">Visa som</label>
+                            <select id="demo-fordelning-vy" class="form-select pad-4-8 bredd-auto">
+                                <option value="hist">Staplar mot SCB</option>
+                                <option value="pyramid">Ålderspyramid per kön</option>
+                            </select></span>
                         </div>
                         <div class="chart-container large">
                             <div id="chart-demo-hist"></div>
-                        </div>
-                    </div>
-                        <div class="card marg-t-24">
-                        <div class="chart-header marg-b-16">
-                            <h3 class="m-0">Ålderspyramid</h3>
-                            <p class="text-dampad-xs marg-4-0-0">Samma andelar, med kvinnor åt vänster och män åt höger. Visar om åldersstrukturen skiljer sig mellan könen.</p>
-                        </div>
-                        <div class="chart-container">
-                            <div id="chart-demo-pyramid"></div>
                         </div>
                     </div>
                         <div class="card marg-t-24">
@@ -1260,6 +1305,12 @@
                                 <tbody></tbody>
                             </table>
                         </div>
+                        <div class="diagramkort" id="la-spridning-kort" hidden>
+                            <h3 class="diagramkort-rubrik" data-term-template="Lönespridning inom {enhet.bfl} mot löneskillnad">Lönespridning inom AID-etiketterna mot löneskillnad</h3>
+                            <p class="diagramkort-forklaring" data-term-template="Varje punkt är {enhet.art} {enhet.en} i {niva.art} {niva.en} där båda könen når minsta gruppstorlek. X-axeln visar gruppens lönespridning ((P90 − P10) / median i procent), y-axeln kvinnors medianlön i procent av mäns.">Varje punkt är en AID-etikett i ett BAS-intervall där båda könen når minsta gruppstorlek. X-axeln visar gruppens lönespridning ((P90 − P10) / median i procent), y-axeln kvinnors medianlön i procent av mäns.</p>
+                            <div id="chart-la-spridning"></div>
+                            <p id="la-spridning-not" class="diagramkort-not"></p>
+                        </div>
                     </details>
                     <p class="avsnitt-rubrikrad">Fördjupning</p>
                     <!-- Personer att granska (ADR-23) -->
@@ -1446,6 +1497,66 @@
                     <details class="avsnitt" id="avsnitt-jmf-overblick">
                     <summary><span class="avsnitt-titel"><h2 data-term-template="{Enhet.en} för {enhet.en} — löneläget och statistiken mot ställningstagandet">AID-etikett för AID-etikett — löneläget och statistiken mot ställningstagandet</h2><span class="avsnitt-under" data-term-template="Per {enhet.en}: var lönerna ligger mot ställningstagandet, och var statistiken ligger mot det">Per AID-etikett: var lönerna ligger mot ställningstagandet, och var statistiken ligger mot det</span></span></summary>
                     <div id="ref-overblick"></div>
+                    </details>
+                    <details class="avsnitt" id="avsnitt-jmf-malbilder">
+                    <summary><span class="avsnitt-titel"><h2>Jämför två lönepolitiska målbilder</h2><span class="avsnitt-under">Jämför P10, median, P90 och bandbredd mellan två målbilder — med eller utan lönefil</span></span></summary>
+                    <div class="flik-intro">
+                        <strong>Jämför två lönepolitiska målbilder över tid eller mellan alternativ.</strong>
+                        Ladda upp två filer i samma format som det lönepolitiska ställningstagandet (<code>AID</code> och/eller <code>BAS</code>, <code>P10</code>, <code>Median</code>, <code>P90</code>). Om en lönefil också är inläst visas en konsekvensanalys mot organisationens löner.
+                    </div>
+                    <div class="upload-grid">
+                        <div class="upload-cell optional" id="upload-cell-malbild-a">
+                            <div class="upload-cell-header">
+                                <h3>Målbild A (utgångsläge)</h3>
+                                <span class="upload-badge optional">Valfritt</span>
+                            </div>
+                            <div class="file-drop-area" id="drop-area-malbild-a">
+                                <input type="file" id="file-input-malbild-a" accept=".csv,.xlsx" aria-label="Läs in Målbild A">
+                                <p>Klicka eller dra <code>.csv</code>/<code>.xlsx</code> hit</p>
+                            </div>
+                            <div id="malbild-a-status" role="status" aria-live="polite" class="status-msg"></div>
+                            <div class="upload-inlast" hidden>
+                                <p class="upload-filnamn"></p>
+                                <div class="upload-knappar"><button type="button" class="btn btn-secondary btn-sm" data-byt-fil="file-input-malbild-a">Byt fil</button></div>
+                            </div>
+                            <div id="malbild-a-namn-rad" class="ref-namn-rad" hidden>
+                                <label for="malbild-a-namn">Etikett för Målbild A</label>
+                                <input type="text" id="malbild-a-namn" class="form-select" maxlength="100" autocomplete="off">
+                                <p id="malbild-a-namn-fel" class="upload-namn-fel" role="alert" hidden></p>
+                            </div>
+                            <button type="button" id="btn-malbild-a-hamta-policy" class="btn btn-secondary btn-sm marg-t-8" hidden>Hämta inläst ställningstagande</button>
+                        </div>
+                        <div class="upload-cell optional" id="upload-cell-malbild-b">
+                            <div class="upload-cell-header">
+                                <h3>Målbild B (ny målbild)</h3>
+                                <span class="upload-badge optional">Valfritt</span>
+                            </div>
+                            <div class="file-drop-area" id="drop-area-malbild-b">
+                                <input type="file" id="file-input-malbild-b" accept=".csv,.xlsx" aria-label="Läs in Målbild B">
+                                <p>Klicka eller dra <code>.csv</code>/<code>.xlsx</code> hit</p>
+                            </div>
+                            <div id="malbild-b-status" role="status" aria-live="polite" class="status-msg"></div>
+                            <div class="upload-inlast" hidden>
+                                <p class="upload-filnamn"></p>
+                                <div class="upload-knappar"><button type="button" class="btn btn-secondary btn-sm" data-byt-fil="file-input-malbild-b">Byt fil</button></div>
+                            </div>
+                            <div id="malbild-b-namn-rad" class="ref-namn-rad" hidden>
+                                <label for="malbild-b-namn">Etikett för Målbild B</label>
+                                <input type="text" id="malbild-b-namn" class="form-select" maxlength="100" autocomplete="off">
+                                <p id="malbild-b-namn-fel" class="upload-namn-fel" role="alert" hidden></p>
+                            </div>
+                            <button type="button" id="btn-malbild-b-hamta-policy" class="btn btn-secondary btn-sm marg-t-8" hidden>Hämta inläst ställningstagande</button>
+                        </div>
+                    </div>
+                    <div class="rad-bryt-mitt gap-12 marg-t-12">
+                        <button type="button" id="btn-malbild-byt" class="btn btn-secondary btn-sm" disabled>Byt plats på A och B</button>
+                        <button type="button" id="btn-malbild-rensa" class="btn btn-secondary btn-sm" disabled>Rensa målbildsjämförelsen</button>
+                    </div>
+                    <div id="malbild-jmf-innehall"></div>
+                    <div id="malbild-jmf-konsekvens" class="card marg-t-16" hidden>
+                        <table id="malbild-konsekvens-kon-table" class="data-table fs-sm"><thead></thead><tbody></tbody></table>
+                        <table id="malbild-konsekvens-table" class="data-table fs-sm"><thead></thead><tbody></tbody></table>
+                    </div>
                     </details>
                 </div>
 
@@ -1721,6 +1832,11 @@
                             <div id="chart-forecast-lutning"></div>
                             <p id="forecast-lutning-not" class="text-dampad-xs marg-8-0-0"></p>
                             <div id="forecast-lutning-tabell"></div>
+                        </div>
+                        <div class="card lo-med-utfall marg-14-0-0" id="forecast-pott-kort" hidden>
+                            <strong class="block-mb6" data-term-template="Pottfördelning per {niva.en} (kr/mån)">Pottfördelning per BAS-intervall (kr/mån)</strong>
+                            <p id="forecast-pott-not" class="text-dampad-xs marg-0-0-8"></p>
+                            <div id="chart-forecast-pott"></div>
                         </div>
                     </div>
                     <p class="avsnitt-rubrikrad">Fördjupning</p>
@@ -2001,6 +2117,12 @@
                                 <button class="btn btn-secondary btn-sm ingen-radbrytning" type="button" data-print-view="view-handlingsplan" data-print-title="Handlingsplan">Skriv ut mallen</button>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="card marg-b-18" id="hp-skal-diagram-kort" hidden>
+                        <h2>Sakliga skäl och återstående skillnad</h2>
+                        <p class="text-dampad-sm marg-0-0-10" id="hp-skal-diagram-not"></p>
+                        <div id="chart-hp-skal"></div>
                     </div>
 
                     <div class="card">

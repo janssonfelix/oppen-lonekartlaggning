@@ -17,7 +17,7 @@ import {
     gruppMde, extremvarden, trattUnderlag, kvantilBootstrap, osakerhetKonstanter,
     B_ORGANISATION, B_PER_GRUPP, B_DOSSIER, BALANSGRANS, MDE_SIGMA_MIN_RESIDUALER, EXTREMVARDE_Z, KVANTIL_KI_B
 } from '../src/lib/osakerhet.js';
-import { Z_95, Z_STYRKA } from '../src/lib/stat.js';
+import { tKvantil, Z_95, Z_STYRKA } from '../src/lib/stat.js';
 
 // Påhittade löner: deterministiska, osorterade, med en del lika värden.
 const loner = (n, s, bas = 30000) => Array.from({ length: n }, (_, i) => bas + Math.round(((i * 7919 + s) % 1000) * 4 + (i % 7) * 3));
@@ -52,7 +52,7 @@ describe('[B1.7] percentilintervall', () => {
 describe('konstanterna', () => {
     it('har sina fastställda värden och finns i objektet för appen', () => {
         expect([B_ORGANISATION, B_PER_GRUPP, B_DOSSIER, Z_95, Z_STYRKA, BALANSGRANS, MDE_SIGMA_MIN_RESIDUALER, EXTREMVARDE_Z, KVANTIL_KI_B])
-            .toEqual([2000, 1000, 2000, 1.96, 2.802, 0.4, 20, 3, 200]);
+            .toEqual([2000, 1000, 2000, 1.96, 2.802, 0.4, 20, 3, 500]);
         const k = osakerhetKonstanter();
         expect(Object.isFrozen(k)).toBe(true);
         expect(k.B_ORGANISATION).toBe(2000);
@@ -170,15 +170,18 @@ describe('[B4.4] regressionslinjensBand', () => {
 });
 
 describe('[B4.5] styrkan', () => {
-    it('mdeProcent räknad för hand: σ = 0,1, 20 kvinnor och 30 män', () => {
-        // 2,802 · 0,1 · √(1/20 + 1/30) = 0,2802 · 0,288675 = 0,0808868; (e^0,0808868 − 1) · 100 = 8,4248 %
-        expect(mdeProcent(0.1, 20, 30)).toBeCloseTo(8.4248, 4);
+    it('mdeProcent med t-kvantil: σ = 0,1, 20 kvinnor och 30 män', () => {
+        const faktor = tKvantil(0.975, 48) + tKvantil(0.80, 48);
+        const vantad = (Math.exp(faktor * 0.1 * Math.sqrt(1 / 20 + 1 / 30)) - 1) * 100;
+        expect(mdeProcent(0.1, 20, 30)).toBeCloseTo(vantad, 6);
+        // Små grupper får högre MDE med t-kvantil än normalapproximationen (Z_STYRKA = 2,802)
+        const normalMde = (Math.exp(Z_STYRKA * 0.1 * Math.sqrt(1 / 5 + 1 / 5)) - 1) * 100;
+        expect(mdeProcent(0.1, 5, 5)).toBeGreaterThan(normalMde);
     });
     it('gruppMde: nivåerna, för liten grupp och inget svar utan σ', () => {
         expect(gruppMde(20, 30, 0.1)).toEqual({ mdePct: mdeProcent(0.1, 20, 30), level: 'poor', tooSmall: false });
-        // 2,802 · 0,05 · √(2/40) = 0,031327 → 3,18 %: godtagbar
         expect(gruppMde(40, 40, 0.05).level).toBe('fair');
-        expect(gruppMde(40, 40, 0.05).mdePct).toBeCloseTo(3.1823, 4);
+        expect(gruppMde(40, 40, 0.05).mdePct).toBeCloseTo(mdeProcent(0.05, 40, 40), 6);
         expect(gruppMde(400, 400, 0.05).level).toBe('good');
         expect(gruppMde(4, 9, 0.05).tooSmall).toBe(true);
         expect(gruppMde(1, 9, 0.05)).toBeNull();
@@ -325,11 +328,11 @@ describe('[B4.8] kvantilBootstrap', () => {
         }
         expect(a.diffKi.lag).toBeLessThanOrEqual(a.diffKi.hog);
     });
-    it('utan generator seedas den ur lönerna per kön, och standardantalet är 200', () => {
+    it('utan generator seedas den ur lönerna per kön, och standardantalet är 500', () => {
         const b = kor({ B: 20 });
         const c = kor({ B: 20, rng: slumpFor(raw.filter(arKv).map(d => d.lon), raw.filter(d => !arKv(d)).map(d => d.lon)) });
         expect(b).toEqual(c);
-        expect(KVANTIL_KI_B).toBe(200);
+        expect(KVANTIL_KI_B).toBe(500);
     });
     it('dragningar som inte konvergerat räknas bort: konvergerar ingen ges inget intervall', async () => {
         // Kvantilregressionen ersätts med en som ger samma skattning men aldrig säger att den konvergerat.

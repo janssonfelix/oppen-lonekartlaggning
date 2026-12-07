@@ -534,7 +534,11 @@ describe('andelsstaplar: könsfördelning, ålderspyramid och avvikelse från f�
         const w2 = skapa();
         w2.__ritaFlik('kon');
         w2.eval("ritaAldersstruktur('__ALLA__')");
-        const pyr = w2.document.getElementById('chart-demo-pyramid')._figur, hist = w2.document.getElementById('chart-demo-hist')._figur;
+        const hist = w2.document.getElementById('chart-demo-hist')._figur;
+        const sel = w2.document.getElementById('demo-fordelning-vy');
+        sel.value = 'pyramid';
+        sel.dispatchEvent(new w2.Event('change', { bubbles: true }));
+        const pyr = w2.document.getElementById('chart-demo-hist')._figur;
         expect(pyr.lager.map(l => [l.serie, !!l.absolut, l.riktning])).toEqual([['Kvinna', true, 'liggande'], ['Man', false, 'liggande']]);
         expect(pyr.lager[0].data.every(d => d.x <= 0)).toBe(true);
         expect(pyr.lager[1].data.every(d => d.x >= 0)).toBe(true);
@@ -671,7 +675,7 @@ describe('Likvärdigt arbete: krav mot lön', () => {
         const f = w.eval('_lvKravFigur(vymodellKravMotLon(window.__d, { k: 10 }))');
         expect(f.x).toMatchObject({ skala: 'band', ordning: ['BAS A', 'BAS B'] });
         expect(f.lager.map(l => [l.marke, l.serie, l.symbol || null])).toEqual([['linje', 'Nivå per BAS-intervall', null],
-            ['punkt', 'Kvinnodominerad', 'cirkel'], ['punkt', 'Mansdominerad', 'triangelHoger'], ['punkt', 'Blandad', 'cirkel']]);
+            ['punkt', 'Kvinnodominerad', 'cirkel'], ['punkt', 'Mansdominerad', 'triangelHoger'], ['punkt', 'Blandad', 'kvadrat']]);
         // De kvinnodominerade grupperna ligger under nivån i sitt BAS-intervall och får sitt namn utskrivet.
         const kv = f.lager[1].data;
         expect(kv.every(d => d.avstand < 0 && d.etikett === d.namn)).toBe(true);
@@ -1025,7 +1029,7 @@ describe('ZIP-exporten: alla ritade diagram som får exporteras', () => {
         for (const t of ['matrix', 'struktur', 'kon']) w2.__ritaFlik(t);
         const ids = w2.eval('zipDiagram().map(el => el.id)');
         expect(ids).toEqual(ids.slice().sort((a, b) => a.localeCompare(b)));
-        for (const id of ['chart-skevhet-overview', 'chart-skevhet-andel', 'chart-struktur-kvartiler', 'chart-struktur-tradkarta', 'chart-kon-scatter', 'chart-skevhet-lador', 'chart-demo-pyramid']) expect(ids, id).toContain(id);
+        for (const id of ['chart-skevhet-overview', 'chart-skevhet-andel', 'chart-struktur-kvartiler', 'chart-struktur-tradkarta', 'chart-kon-scatter', 'chart-skevhet-lador', 'chart-demo-hist']) expect(ids, id).toContain(id);
         expect(ids.some(id => id.startsWith('chart-pag-'))).toBe(false);                 // Personer att granska bär inget diagram att exportera
         expect(ids).not.toContain('chart-explore');                                      // Utforska är inte öppnat: inte ritat
         expect(new Set(ids).size).toBe(ids.length);
@@ -1282,7 +1286,7 @@ describe('Ålder & karriär — ett urval för hela fliken, och avsnitt med nyck
     });
     it('avsnitten: livscykeln är öppen, de övriga hopfällda men ritade, och de som följer urvalet säger sitt nyckeltal', () => {
         const w2 = oppna(), d = w2.document;
-        for (const id of ['chart-demo-spread', 'chart-kon-boxplot', 'chart-kon-histogram', 'chart-demo-hist', 'chart-demo-pyramid', 'chart-kon-multiplar']) {
+        for (const id of ['chart-demo-spread', 'chart-kon-boxplot', 'chart-kon-histogram', 'chart-demo-hist', 'chart-kon-multiplar']) {
             const el = d.getElementById(id);
             expect(el._figur, id).toBeDefined();
             expect(el.closest('details.avsnitt').open, id).toBe(false);

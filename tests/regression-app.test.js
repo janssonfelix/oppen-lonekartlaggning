@@ -65,7 +65,7 @@ describe('BAS-steg räknas i bokstäver överallt (se §3 i regressionsmodellen.
     const med = (brus = 0) => { const w = createAppWindow(); w.__state.data = underlag(brus); return w; };
     it('kvantilregressionen: bootstrap-KI omsluter punktskattningen, är reproducerbart och visas i tabell och diagram', async () => {
         const a = med(0.01).eval('_regKvantilBerakna({ direkt: true })');
-        expect(a.kiB).toBe(200);
+        expect(a.kiB).toBe(500);
         expect(a.kiUtelamnad).toBe('');
         for (const q of a.results) {
             expect(q.ki).toEqual({ lag: expect.any(Number), hog: expect.any(Number) });
@@ -86,7 +86,7 @@ describe('BAS-steg räknas i bokstäver överallt (se §3 i regressionsmodellen.
         expect(tabell.querySelector('thead').textContent).toContain('95 % KI (bootstrap)');
         expect(tabell.querySelectorAll('tbody tr')[0].children[2].textContent).toMatch(/^[+−]?\d+,\d\s% till [+−]?\d+,\d\s%$/);
         expect(w.document.getElementById('regression-card').textContent).toMatch(/approximation av kvantillösningen/);
-        expect(w.document.getElementById('regression-card').textContent).toMatch(/percentil-bootstrap med 200 omsamplingar/);
+        expect(w.document.getElementById('regression-card').textContent).toMatch(/percentil-bootstrap med 500 omsamplingar/);
         const f = w.document.getElementById('chart-reg-kvantil')._figur;
         expect(f.lager[1].data.map(d => d.fel)).toEqual(a.results.map(q => ({ lag: +q.ki.lag.toFixed(2), hog: +q.ki.hog.toFixed(2) })));
         expect(f.x.doman[0]).toBeLessThanOrEqual(Math.min(...a.results.map(q => q.ki.lag)));

@@ -34,10 +34,13 @@ const UT_KOPIA_PREFIX = 'ut-diagram-';
 // Flikar som inte får någon grupp: fliken själv; dokumentationsflikarna (Rapporttext, Exportera, Spara och jämför år),
 // som ritas i exportläget (ADR-51) och som ZIP-filen inte heller hämtar diagram ur; och flikarna utan diagram ritade
 // med diagramkärnan (tests/alla-diagram.test.js vaktar att de förblir utan).
-const _UT_ALLA_UTAN = new Set(['utforska', 'dokumentera', 'rapporttext', 'arbetet', 'info', 'forvaltare', 'dashboard', 'filer', 'bestammelser', 'handlingsplan']);
+const _UT_ALLA_UTAN = new Set(['utforska', 'dokumentera', 'rapporttext', 'arbetet', 'info', 'forvaltare', 'dashboard', 'filer', 'bestammelser']);
 
 /** @type {'egna'|'alla'} */
 let _utUnderflik = 'egna';
+
+/** Nollställer underflikens minne vid Rensa all data (26-rensning.js). */
+export function allaDiagramSlapp() { _utUnderflik = 'egna'; }
 // Flikarna vars kopior har fått källans figur ur exportläget under en export: de grupperna ritas om på skärmen när
 // exporten är klar (utAllaDiagramEfterExport). Övriga kopior bär redan skärmens figur.
 const _utKopiaExporterad = new Set();

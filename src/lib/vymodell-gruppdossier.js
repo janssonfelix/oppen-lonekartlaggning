@@ -85,6 +85,7 @@ export function vymodellGruppdossier(g, { k, ki = true, kostnad, referens = null
         key: g.key, aid: g.aid, bas: g.bas, yrke: g.yrke,
         n: g.rows.length, nKv: kv.length, nMa: ma.length,
         median: median(lons), p10: kvantil(lons, 0.10), p90: kvantil(lons, 0.90),
+        loner: km.konOk ? { kv: kvLons, ma: maLons } : null,
         gap, adjusted: justerat, ansvar, skr: skrKvinnoandel(g.aid, { del: skrDel }),
         pol: referens, polLevel: referensNiva, band: referens ? gruppMotBand(g.rows, referens) : null,
         compliance: referens ? antalMotBand(g.rows, referens) : null,

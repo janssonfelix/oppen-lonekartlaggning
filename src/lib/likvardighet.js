@@ -40,7 +40,7 @@
 import { median as _median, percentilintervall } from './stat.js';
 import { slumpFor } from './rng.js';
 import { direktivMarkering } from './status.js';
-import { arKvinna } from './kon.js';
+import { arKvinna, arMan } from './kon.js';
 import { namnrader } from './aid.js';
 import { K_STANDARD } from './ktroskel.js';
 
@@ -282,11 +282,12 @@ export function aggregeraOrgKvDom(data, kvinnoGrans = KVINNO_TROSKEL_STANDARD, K
         const key = aid + '|' + r.bas;
         if (!map.has(key)) {
             const nr = namn.get(key);
-            map.set(key, { aid, bas: r.bas, label: nr.yrkeLabel || nr.yrke || aid, n: 0, nKv: 0, lons: [], aldrar: [] });
+            map.set(key, { aid, bas: r.bas, label: nr.yrkeLabel || nr.yrke || aid, n: 0, nKv: 0, nMa: 0, lons: [], aldrar: [] });
         }
         const g = map.get(key);
         g.n++;
         if (arKvinna(r)) g.nKv++;
+        else if (arMan(r)) g.nMa++;
         g.lons.push(r.lon);
         // Åldern bärs parallellt med lönen (null när den saknas) för åldersjusteringen i steg 3.
         g.aldrar.push(typeof r.alder === 'number' && isFinite(r.alder) && r.alder > 0 ? r.alder : null);   // 0 = saknas
@@ -299,7 +300,7 @@ export function aggregeraOrgKvDom(data, kvinnoGrans = KVINNO_TROSKEL_STANDARD, K
         const klass = konsklass(kvinnoPct, definition, kvinnoGrans);
         const obj = {
             aid: g.aid, bas: g.bas, label: g.label,
-            n: g.n, nKv: g.nKv, nMa: g.n - g.nKv, kvinnoPct, klass,
+            n: g.n, nKv: g.nKv, nMa: g.nMa, kvinnoPct, klass,
             median: _median(g.lons), lons: g.lons.slice(), aldrar: g.aldrar.slice()
         };
         if (klass === 'kvinnodominerad') {

@@ -193,6 +193,7 @@ function ritaPrognos() {
         if (outEl) outEl.innerHTML = '<p class="farg-dampad pad-18 ta-mitt">Läs in lönefilen för att göra en prognos.</p>';
         document.getElementById('view-loneoversyn')?.classList.remove('lo-tomt');
         _ritaPrognosLutning(null, null);
+        _ritaPrognosPott(null, null);
         return;
     }
     const cost = _fcKostnadsval();
@@ -355,6 +356,7 @@ function ritaPrognos() {
     const tomt = vm.tomt;
     document.getElementById('view-loneoversyn')?.classList.toggle('lo-tomt', tomt);
     if (tomt && outEl) outEl.innerHTML = '<p class="tomt-lage">Ange en pott ovan så visas utfallet här.</p>';
+    _ritaPrognosPott(d, vm);
 }
 // ---- Före och efter (diagramkärnan, ADR-39) ----
 // `rader`: [{ namn, fore, efter, farg, markering?, bas?, yrke?, n? }] — anroparen ger bara rader som får visas. `bas`,
@@ -425,6 +427,66 @@ function _ritaPrognosLutning(d, sim) {
     ritaFigur(el, { ...foreEfterFigur({ rader, titel: 'Kvinnors median i % av mäns',
         beskrivning: `Kvinnors medianlön i procent av mäns per ${niva === 'bas' ? T.niva.en : T.enhet.en} före och efter påslagen i prognosen: strecket är värdet före, punkten värdet efter. Linjen vid 100 procent är lika lön. Samma tal står i tabellen under.` }),
         urval: [niva === 'bas' ? URVAL.bas : URVAL.yrkesgrupp, URVAL.antal] });
+}
+
+/**
+ * Liggande staplade staplar för pottfördelningen (generellt påslag vs riktade potter) per BAS-intervall.
+ * @param {Array<{bas: string, n: number, generell: number, riktad: number}>} rader
+ */
+export function _fcPottFigur(rader) {
+    const kr = v => talformat(v, 'kr');
+    const y = b => 'BAS ' + b.bas;
+    const serie = (namn, farg, falt) => ({
+        marke: 'stapel', lage: 'staplad', riktning: 'liggande', serie: namn, farg,
+        data: rader.map(b => ({ y: y(b), x: Math.round(b[falt]), bas: b.bas, n: b.n, tot: Math.round(b.generell + b.riktad), markering: markeringFor(b.bas) })),
+        tips: d => [[d.y], [namn, `${kr(d.x)}/mån`], ['Totalt i intervallet', `${kr(d.tot)}/mån`], ['Antal', String(d.n)]]
+    });
+    return {
+        beskrivning: `Pottfördelning per ${T.niva.en}: generellt påslag och riktade potter i kronor per månad.`,
+        urval: URVAL.bas,
+        x: { skala: 'linjar', titel: 'Kostnad per månad (kr)', format: 'kr' },
+        y: { skala: 'band', ordning: rader.map(y) },
+        hojd: Math.max(170, 80 + rader.length * 32),
+        lager: [
+            serie('Generellt påslag', PALETT.uppdelning.struktur, 'generell'),
+            serie('Riktade potter', PALETT.uppdelning.lonesattning, 'riktad')
+        ]
+    };
+}
+
+function _ritaPrognosPott(d, vm) {
+    const kort = document.getElementById('forecast-pott-kort');
+    const el = document.getElementById('chart-forecast-pott');
+    const not = document.getElementById('forecast-pott-not');
+    if (!kort || !el) return;
+    if (!d || !vm || vm.tomt || !vm.sim?.perGroup?.length) {
+        kort.hidden = true;
+        rensaFigur(el);
+        if (not) not.innerHTML = '';
+        return;
+    }
+    const perBas = new Map();
+    for (const g of vm.sim.perGroup) {
+        if (!perBas.has(g.bas)) perBas.set(g.bas, { bas: g.bas, n: 0, generell: 0, riktad: 0 });
+        const b = perBas.get(g.bas);
+        b.n += g.n;
+        b.generell += g.generellKostnad || 0;
+        b.riktad += g.riktadKostnad || 0;
+    }
+    const ordning = hamtaBasIntervall();
+    const alla = ordning.map(b => perBas.get(b)).filter(Boolean);
+    const k = kTroskel();
+    const visade = alla.filter(b => b.n >= k && (b.generell + b.riktad) > 0.5);
+    const dolda = alla.filter(b => b.n < k && (b.generell + b.riktad) > 0.5);
+    if (!visade.length) {
+        kort.hidden = true;
+        rensaFigur(el);
+        if (not) not.innerHTML = '';
+        return;
+    }
+    kort.hidden = false;
+    if (not) not.innerHTML = dolda.length ? kMaskNot(dolda.map(b => b.bas), `${T.niva.en}|${T.niva.fl}`) : '';
+    ritaFigur(el, _fcPottFigur(visade));
 }
 
 /** Ritar fliken Löneöversyn: kontrollerna ur tillståndet, de riktade raderna, prognosen, scenarierna och knappresultaten. */

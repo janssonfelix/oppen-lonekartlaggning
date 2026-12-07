@@ -141,6 +141,7 @@ avsnitt 11.
 | B6.9 | Sammanslagning av delar där ett kön har 1 till k − 1 personer | `sammanslagning`, `undertryckning.js` | antal per kön och del | ADR-87; `k-troskeln.md` §2 | `tests/undertryckning.test.js`, `tests/gapuppdelning.test.js`, `tests/sektor.test.js` | saknas |
 | B6.10 | Löneöversikten: per BAS-intervall referensens rad, organisationen, kvinnorna, männen och varje yrkesgrupp med minst fem personer, med P10, median, P90, antal, spridningen P90/P10, under referensens P10 och jämförelsestatistikens median med skillnaden (org/ref − 1)·100; en rad med färre än k utelämnas och namnges i intervallets not | `vymodellLoneoversikt`, `vymodell-loneoversikt.js` | lön, kön, AID, BAS, referenserna | `k-troskeln.md` §2 och §5; ADR-35, 38, 99 | `tests/vymodeller.test.js` | saknas |
 | B6.11 | Lönelägets vymodell mot ställningstagandet: täckningsgradens status (god från 90 %, svag under 60 %, bedömd på talet som visas, i hela procent); yrkesgrupperna med full analys vars median ligger under, inom och över spannet; bandkartans BAS-intervall med användbart spann och punkterna för yrkesgrupper med minst k; könspositionen per BAS-intervall där båda könen når k; fördelningen i spannets tredjedelar per kön när båda når k; efterlevnaden per BAS-intervall från k; tabellens rader efter maskeringstrappan, med läget under eller över spannet | `vymodellLonepolitik`, `tackningsstatus`, `lageISpannet`, `bandkarta`, `konLagenSumma`, `tabellblock`, `vymodell-lonepolitik.js` | lön, kön, AID, BAS, ställningstagandet | `k-troskeln.md` §2 och §5; ADR-99 | `tests/vymodeller.test.js` | saknas |
+| B6.12 | Jämförelse av två lönepolitiska målbilder (P10, median, P90 och bandbredd per AID/BAS) samt frivillig konsekvensanalys mot inlästa löner med k-tröskelmaskering och kompletterande undertryckning | `tolkaMalbildRader`, `jamforMalbilder`, `konsekvensMotLoner`, `malbild-jamforelse.js` | målbild A, målbild B, (valfritt lön, kön, AID, BAS) | verktygets eget val; `k-troskeln.md` §2 | `tests/malbild-jamforelse.test.js`, `tests/malbild-jamforelse-app.test.js` | saknas |
 
 ## 7. Löneöversynen, prioriteringen och kostnaden
 
@@ -225,7 +226,7 @@ filformat (till exempel i `forhandskontroll.js`, `datakvalitet.js` och `aidkontr
 | `EXTREMVARDE_Z` | 3 | `src/lib/osakerhet.js` | extremvärden | Fast |
 | `MAD_TILL_SIGMA`, `MEDIAN_SE_FAKTOR` | 1,4826, 1,2533 | `src/lib/stat.js` | MAD till σ vid normalfördelning; medianens standardfel √(π/2)·σ/√n | Fast |
 | `SMA_GRUPPER_RATTNING` | 0,6 | `src/lib/osakerhet.js` | trattens breddning för små grupper | Fast |
-| `KVANTIL_KI_B`, `KVANTIL_KI_MAX_N` | 200, 2000 | `src/lib/osakerhet.js` | kvantilregressionens intervall | Fast |
+| `KVANTIL_KI_B`, `KVANTIL_KI_MAX_N` | 500, 2000 | `src/lib/osakerhet.js` | kvantilregressionens intervall | Fast |
 | `KVINNO_TROSKEL_STANDARD` | 60 % | `src/lib/likvardighet.js` (också standard i `src/lib/aidbas.js`) | gränsen för kvinnodominerat, också i `prognosutfall` när ingen gräns skickas | Inställning (gränsen och definitionen) |
 | `ALDERS_GOLV_STANDARD`, `ALDERS_SPRIDNING_MIN` | 10, 5 år | `src/lib/likvardighet.js` | åldersjusteringen i paren | Fast |
 | `ARSBOKSLUT_K_MIN` | 3 (`K_MIN`) | `src/lib/arsbokslut.js` | lägsta tröskel ett bokslut bär; ett lägre k i filen höjs hit | Fast |
@@ -254,8 +255,7 @@ Värden som står direkt i koden i stället för som namngivna konstanter, och s
 gapgränsen 5 % i `individlyft` (`loneoversyn.js`),
 minst 10 av varje kön i
 `konsskillnadIBand` (`lonepolitik.js`), åldersspridningen 5 år i `flaggaIndivider` (`individflaggor.js`), gränsen för
-personer att granska (standard 10 %, 5–30) i `src/app/43-personer-att-granska.js` och talen 1,96, 1,2533 och 1,4826 i
-`slumpensGranser` (`status.js`), som inte kan importera `osakerhet.js` utan att importgrafen får en cykel.
+personer att granska (standard 10 %, 5–30) i `src/app/43-personer-att-granska.js`; `slumpensGranser` (`status.js`) importerar `Z_95`, `MEDIAN_SE_FAKTOR` och `MAD_TILL_SIGMA` från `stat.js`.
 
 ## 11. Minsta gruppstorlek
 

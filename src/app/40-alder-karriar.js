@@ -125,16 +125,21 @@ export function ritaAlderOchLon(bas) {
 // BAS-intervall och kön*. En låda är ett aggregat: en individ är `liten` när intervallet, eller könet i intervallet,
 // är under tröskeln, och ritas då inte.
 // Vilka som är små, vilka som saknas och ordningen är lonefordelningPerBas i src/lib/vymodell-alder-karriar.js.
-export function _konTathetFigur(rader, perKon, k = kTroskel()) {
+export function _konTathetFigur(rader, perKon, k = kTroskel(), { form = 'lada' } = {}) {
     const { punkter, utelamnade, ordning } = lonefordelningPerBas(rader, perKon, k);
+    const kvant = form === 'kvantiler';
     const serier = perKon ? [['Kvinna', PALETT.kon.kvinna], ['Man', PALETT.kon.man]] : [['Alla', PALETT.serie[0]]];
     const lager = serier.map(([namn, farg]) => ({
-        marke: 'lada', avvikare: false, serie: namn, farg,
+        marke: 'lada', ...(kvant ? { form: 'kvantiler' } : { avvikare: false }), serie: namn, farg,
         data: punkter.filter(p => !perKon || p.kon === namn).map(({ rad: r, liten }) => ({ x: 'BAS ' + r.bas, y: r.lon, bas: r.bas, markering: markeringFor(r.bas), ...(liten ? { liten: true } : {}) })),
         tips: (d, s) => (s ? [[d.x], ..._kvantilTipsRader(s), [perKon ? `${namn}, median` : 'Median', talformat(s.median, 'kr')],
-                               ['Kvartiler', `${talformat(s.q1, 'kr', { enhet: false })}–${talformat(s.q3, 'kr')}`], ['Antal', String(s.n)]] : [[d.x]])
+                               ['Kvartiler', `${talformat(s.q1, 'kr', { enhet: false })}–${talformat(s.q3, 'kr')}`], ['Antal', String(s.n)]]
+            : [[d.x], ...(kvant && d.y != null ? [['Kvantil', talformat(d.y, 'kr')]] : [])])
     })).filter(l => l.data.length);
-    return { utelamnade, figur: { beskrivning: `Lönespridningen per ${T.niva.en} och kön som lådagram: lådan är mittersta hälften av lönerna (första till tredje kvartilen), strecket i lådan medianen. Enstaka löner utanför morrhåren visas inte. Överlappar kvinnors och mäns lådor i ett intervall ligger könen på samma nivå där. ${stor(T.niva.fl)} där ett kön har färre än ${k} ${personOrd(k)} visas inte för det könet.`,
+    const beskrivning = kvant
+        ? `Lönespridningen per ${T.niva.en} och kön som kvantilpunkter: varje prick motsvarar en lika stor andel av gruppen. ${stor(T.niva.fl)} där ett kön har färre än ${k} ${personOrd(k)} visas inte för det könet.`
+        : `Lönespridningen per ${T.niva.en} och kön som lådagram: lådan är mittersta hälften av lönerna (första till tredje kvartilen), strecket i lådan medianen. Enstaka löner utanför morrhåren visas inte. Överlappar kvinnors och mäns lådor i ett intervall ligger könen på samma nivå där. ${stor(T.niva.fl)} där ett kön har färre än ${k} ${personOrd(k)} visas inte för det könet.`;
+    return { utelamnade, figur: { beskrivning,
         urval: URVAL.bas, x: { skala: 'band', ordning }, y: { skala: 'linjar', titel: 'Månadslön', format: 'kr' }, hojd: 380, lager } };
 }
 
@@ -383,11 +388,13 @@ function _akValj(varde, kalla) {
  * Åldersstrukturen (ADR-99): vymodellAldersstruktur i src/lib/vymodell-alder-karriar.js räknar andelarna, åldrarna,
  * riskerna, kurvorna och lönespridningen över ålder; här ritas nyckeltalen, risktexten och diagrammen ur den.
  */
+let _akDemoVy = 'hist';
+
 export function ritaAldersstruktur(bas) {
     if (!harAlder()) { _akTomUtanAlder(); return; }
     const vm = vymodellAldersstruktur(hamtaData(), { bas, k: kTroskel(), alla: state.data });
     if (!vm) {
-        _akTomtUrval(['chart-demo-hist', 'chart-demo-pyramid', 'chart-demo-agecurve', 'chart-demo-spread'],
+        _akTomtUrval(['chart-demo-hist', 'chart-demo-agecurve', 'chart-demo-spread'],
             ['demo-kpi-age', 'demo-kpi-senior', 'demo-kpi-junior', 'demo-kpi-iqr'], ['nyckel-ak-struktur', 'nyckel-ak-lon']);
         const risk = document.getElementById('demo-risk-insight');
         if (risk) risk.style.display = 'none';
@@ -425,9 +432,11 @@ export function ritaAldersstruktur(bas) {
         if (risks.length === 0) { riskEl.style.display='none'; }
         else { riskEl.style.display='block'; riskEl.innerHTML=risks.join('<br>') + '<br><span class="text-dampad-sm">Hör till personalplaneringen, inte till lönekartläggningen.</span>'; riskEl.className=vm.pension === 'manga'?'insight-box warning':'insight-box'; }
     }
-    // Histogram
-    ritaFigur('chart-demo-hist', _demoHistFigur({ pctKv, pctMa, refPct: vm.refPct, isAll }), { hojd: 340 });
-    if (document.getElementById('chart-demo-pyramid')) ritaFigur('chart-demo-pyramid', _demoPyramidFigur({ pctKv, pctMa, isAll }));
+    // Histogram eller ålderspyramid (vyväxlare i kortet)
+    const figDemo = _akDemoVy === 'pyramid'
+        ? _demoPyramidFigur({ pctKv, pctMa, isAll })
+        : _demoHistFigur({ pctKv, pctMa, refPct: vm.refPct, isAll });
+    ritaFigur('chart-demo-hist', figDemo, { hojd: 340 });
     // Åldersfördelning per kön och lönespridning över ålder. (Spridningsdiagrammet lön mot ålder ligger överst
     // i fliken; hela urvalets trend är ett valbart lager där.)
     const pol = isAll ? null : policyFor(null, bas);
@@ -512,4 +521,9 @@ export function uppstartAlderKarriar() {
         if (s) ritaAlderOchLon(/** @type {HTMLInputElement} */ (s).value);
     });
     if (demoValjare) demoValjare.addEventListener("change", e => _akValj(/** @type {HTMLInputElement} */ (e.target).value, demoValjare));
+    document.getElementById('demo-fordelning-vy')?.addEventListener('change', e => {
+        _akDemoVy = /** @type {HTMLSelectElement} */ (e.target).value === 'pyramid' ? 'pyramid' : 'hist';
+        const s = /** @type {HTMLInputElement|null} */ (demoValjare || konValjare);
+        ritaAldersstruktur(s ? s.value : '__ALLA__');
+    });
 }
